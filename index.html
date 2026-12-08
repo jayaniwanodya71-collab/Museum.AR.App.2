@@ -1,0 +1,1463 @@
+<!doctype html>
+<html lang="si">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="color-scheme" content="light dark"/>
+<meta name="theme-color" content="#7a0a16"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Museum AR"/>
+<meta name="application-name" content="Museum AR"/>
+<link rel="manifest" href="assets/manifest.webmanifest"/>
+<script>
+/* Install readiness — captured as early as possible.
+   Chrome can fire "beforeinstallprompt" before the app scripts at the end
+   of the body run, so the event is stored on window right away.
+   Chrome only treats a web app as installable — and only then fires the
+   real install prompt — when a service worker CONTROLS the start_url
+   page. A worker can only control pages at or below its own folder, so
+   the worker must live at the app root: sw.js beside index.html is
+   registered first. (The old assets/sw.js could never control
+   index.html, which is why no install prompt ever appeared.) If the
+   root file is unavailable on some host, registration falls back to the
+   assets/ copy — root scope first, then its own folder — so offline
+   caching of photos/videos still works. */
+window.__deferredInstall=null;
+window.__appInstalled=false;
+window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); window.__deferredInstall=e; });
+window.addEventListener('appinstalled',function(){ window.__deferredInstall=null; window.__appInstalled=true; });
+if('serviceWorker' in navigator){
+  window.__swReady=navigator.serviceWorker.register('sw.js')
+    .catch(function(){ return navigator.serviceWorker.register('assets/sw.js',{scope:'./'}); })
+    .catch(function(){ return navigator.serviceWorker.register('assets/sw.js'); })
+    .catch(function(){ return null; });
+}
+</script>
+<link rel="icon" type="image/png" sizes="192x192" href="assets/app-icon-192.png"/>
+<link rel="icon" type="image/png" sizes="512x512" href="assets/app-icon-512.png"/>
+<link rel="apple-touch-icon" sizes="192x192" href="assets/app-icon-192.png"/>
+<link rel="apple-touch-icon" sizes="512x512" href="assets/app-icon-512.png"/>
+<title>Colombo National Museum — AR Photo Video</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;800&family=Noto+Sans+Sinhala:wght@400;600;700;800&family=Noto+Sans+Tamil:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef0ec; --surface:#ffffff; --surface2:#e9ede6; --ink:#17211a; --muted:#5d6b60; --line:#d3dad0;
+  --accent:#0e7c6b; --accent-dark:#0a5f52; --accent-soft:#dff2ec; --gold:#a97b2f; --gold-soft:#f7ecd4;
+  --warn:#fdf6e0; --stage:#0a100d; --radius:18px; color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0d120e; --surface:#162017; --surface2:#1d2a1f; --ink:#edf3ec; --muted:#9db0a0; --line:#2a3a2c; --accent-soft:#12332c; --gold-soft:#2e2412; --warn:#26200f; color-scheme:dark; }
+}
+*{box-sizing:border-box} html,body{margin:0;padding:0}
+body{font-family:"Noto Sans Sinhala","Noto Sans Tamil","Manrope",system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button,input,textarea,select{font:inherit} button{min-height:48px}
+ .layout>*,.panel,.stage-panel{min-width:0} img,video{max-width:100%} .filemeta b{min-width:0} input[type=range]{min-width:0} .wrap{max-width:1180px;margin:0 auto;padding:18px 16px 44px}
+.museum-band{background:linear-gradient(120deg,#0b3d34,#0e7c6b 60%,#a97b2f 130%);color:#fff;border-radius:22px;padding:22px 22px 18px;position:relative;overflow:hidden}
+.museum-band:after{content:"";position:absolute;right:-40px;top:-40px;width:200px;height:200px;border:26px solid rgba(255,255,255,.08);border-radius:50%}
+.museum-band .kicker{font-family:Manrope,sans-serif;font-weight:800;letter-spacing:.14em;font-size:11px;text-transform:uppercase;color:#bfe9dd}
+.museum-band h1{margin:6px 0 2px;font-size:clamp(24px,4.5vw,38px);line-height:1.12;font-family:Manrope,"Noto Sans Sinhala",sans-serif}
+.museum-band .si{font-size:clamp(18px,3vw,24px);font-weight:800;margin:2px 0}
+.museum-band .ta{font-family:"Noto Sans Tamil",sans-serif;color:#d9efe8;font-size:15px}
+.museum-band p{max-width:760px;line-height:1.75;color:#e6f3ee;margin:12px 0 0;font-size:15.5px;position:relative;z-index:1}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;position:relative;z-index:1}
+.pill{font-size:13px;font-weight:700;background:rgba(255,255,255,.96);color:#17211a;border-radius:999px;padding:8px 12px;display:inline-flex;align-items:center;gap:7px}
+.dot{width:9px;height:9px;border-radius:50%;background:#cbd5e1;flex:none}
+.dot.on{background:#12b76a;box-shadow:0 0 0 4px rgba(18,183,106,.18)}
+.layout{display:grid;grid-template-columns:392px 1fr;gap:18px;align-items:start;margin-top:18px}
+@media(max-width:880px){.layout{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.panel + .panel{margin-top:14px}
+.panel h2{margin:0;font-size:17px;line-height:1.35}
+.panel .sub{margin:4px 0 0;color:var(--muted);font-size:14px;line-height:1.65}
+.step-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
+.num{width:36px;height:36px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:800;font-family:Manrope,sans-serif;flex:none}
+.exhibits{display:grid;gap:10px;margin-top:12px}
+.exhibit{border:1.5px solid var(--line);background:var(--surface2);border-radius:14px;padding:13px 14px;text-align:left;cursor:pointer;width:100%;color:var(--ink)}
+.exhibit.sel{border-color:var(--accent);background:var(--accent-soft)}
+.exhibit .tag{font-family:Manrope,sans-serif;font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--gold);text-transform:uppercase}
+.exhibit b{display:block;font-size:15.5px;margin:3px 0 3px;line-height:1.4}
+.exhibit span.desc{display:block;font-size:13px;color:var(--muted);line-height:1.6}
+.exhibit img.thumb{width:100%;height:175px;object-fit:cover;border-radius:10px;display:block;margin-bottom:10px}
+.all-gallery{margin-top:18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.all-gallery h2{margin:0;font-size:21px;line-height:1.35}
+.all-gallery .lead{color:var(--muted);line-height:1.75;margin:6px 0 0;font-size:14.5px}
+.gallery-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:16px}
+@media(max-width:700px){.gallery-grid{grid-template-columns:1fr}}
+.gcard{border:1.5px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface2);text-align:left}
+.gcard img{width:100%;height:260px;object-fit:cover;display:block;background:#111}
+@media(max-width:560px){.gcard img{height:220px}}
+.gcard-body{padding:14px 15px 16px}
+.gcard-body .tag{font-family:Manrope,sans-serif;font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--gold);text-transform:uppercase}
+.gcard-body h3{margin:4px 0 6px;font-size:17px;line-height:1.4}
+.gcard-body p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.7}
+.gitems{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:7px}
+.gitems li{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.6}
+.gitems li b{display:block;font-size:13.5px}
+.gcard .gbtn{margin-top:12px;width:100%;border:0;border-radius:999px;background:var(--accent);color:#fff;font-weight:800;padding:13px 14px;cursor:pointer;min-height:48px}
+.gcard .gbtn:active{transform:scale(.98)}
+.exhibit .need{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.need i{font-style:normal;font-size:11.5px;font-weight:700;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 8px}
+.field{margin-top:12px}
+.field label{display:block;font-size:13px;font-weight:800;margin-bottom:6px}
+.field input,.field textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:12px;font-size:15px;min-height:48px}
+.field textarea{min-height:92px;resize:vertical;line-height:1.6}
+.drop{border:2px dashed var(--line);border-radius:16px;background:var(--surface2);padding:16px;text-align:center;cursor:pointer;display:block}
+.drop:hover,.drop.drag{border-color:var(--accent);background:var(--accent-soft)}
+.drop strong{display:block;font-size:15px;margin:8px 0 4px}
+.drop small{color:var(--muted);line-height:1.5;display:block}
+.drop svg{width:30px;height:30px;stroke:var(--accent);margin:0 auto}
+input[type=file]{display:none}
+.preview{margin-top:12px;display:none}.preview.show{display:block}
+.preview img,.preview video{width:100%;border-radius:12px;display:block;background:#000;max-height:220px;object-fit:cover}
+.filemeta{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:13px;color:var(--muted);align-items:center}
+.filemeta b{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.textbtn{background:none;border:0;color:#d92d20;cursor:pointer;font-weight:700;padding:8px;min-height:40px}
+.stage-panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.stage{position:relative;background:var(--stage);border-radius:16px;overflow:hidden;aspect-ratio:4/3;min-height:340px;isolation:isolate}
+@media(max-width:560px){.stage{aspect-ratio:3/4;min-height:480px}}
+#camFeed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+#demoPhoto{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#111;display:none;padding:18px}
+.stage-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#dbe4f0;gap:10px}
+.stage-empty .big{width:64px;height:64px;border-radius:18px;background:rgba(255,255,255,.08);display:grid;place-items:center}
+.stage-empty h3{margin:0;font-size:19px;color:#fff}
+.stage-empty p{margin:0;font-size:14px;line-height:1.7;color:#aebbd0;max-width:440px}
+.viewfinder{position:absolute;inset:0;display:none;pointer-events:none;z-index:3}
+.viewfinder.on{display:block}
+.corner{position:absolute;width:54px;height:54px;border-color:#e9c46a;border-style:solid;border-width:0}
+.c1{top:18px;left:18px;border-top-width:4px;border-left-width:4px;border-top-left-radius:14px}
+.c2{top:18px;right:18px;border-top-width:4px;border-right-width:4px;border-top-right-radius:14px}
+.c3{bottom:18px;left:18px;border-bottom-width:4px;border-left-width:4px;border-bottom-left-radius:14px}
+.c4{bottom:18px;right:18px;border-bottom-width:4px;border-right-width:4px;border-bottom-right-radius:14px}
+.scanline{position:absolute;left:8%;right:8%;height:3px;background:#e9c46a;box-shadow:0 0 18px #e9c46a;top:20%;display:none}
+.scanning .scanline{display:block;animation:scan 1.6s ease-in-out infinite alternate}
+@keyframes scan{from{top:16%}to{top:82%}}
+@media (prefers-reduced-motion: reduce){.scanning .scanline{animation:none}}
+.statusbar{position:absolute;left:12px;right:12px;top:12px;z-index:5;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.chip{background:rgba(3,10,20,.8);color:#fff;border:1px solid rgba(255,255,255,.18);padding:8px 11px;border-radius:999px;font-size:12.5px;font-weight:700;display:inline-flex;gap:7px;align-items:center}
+.chip.live{color:#e9c46a}
+#arOverlay{position:absolute;left:50%;top:50%;width:62%;transform:translate(-50%,-50%);z-index:4;display:none;cursor:grab;touch-action:none;filter:drop-shadow(0 18px 34px rgba(0,0,0,.55))}
+@media(max-width:560px){#arOverlay{width:88%}}
+#arOverlay.show{display:block} #arOverlay:active{cursor:grabbing}
+.ar-frame{border:3px solid #e9c46a;border-radius:12px;overflow:hidden;background:#000;position:relative}
+.ar-video-wrap{position:relative;background:#000}
+.ar-frame video{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#000}
+.ar-tag{position:absolute;top:8px;left:8px;background:#a97b2f;color:#fff;font-size:11px;font-weight:800;letter-spacing:.05em;padding:5px 8px;border-radius:999px;z-index:2}
+.ar-play-btn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:76px;height:76px;border-radius:50%;border:3px solid #fff;background:rgba(14,124,107,.94);color:#fff;font-size:30px;line-height:1;cursor:pointer;display:none;place-items:center;z-index:3;box-shadow:0 12px 28px rgba(0,0,0,.5);padding:0 0 0 6px}
+.ar-play-btn.show{display:grid}
+.ar-play-btn:active{transform:translate(-50%,-50%) scale(.96)}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:12px 16px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:1 1 auto;min-width:140px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:disabled{background:#98a2b3;border-color:#98a2b3;cursor:not-allowed}
+.btn.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:active{transform:scale(.98)}
+.sliderrow{display:flex;align-items:center;gap:12px;margin-top:14px;background:var(--surface2);border-radius:12px;padding:12px 14px}
+.sliderrow label{font-size:13px;font-weight:800;white-space:nowrap}
+input[type=range]{flex:1;accent-color:var(--accent);height:36px}
+.progress{height:8px;background:var(--surface2);border-radius:999px;overflow:hidden;margin-top:12px;display:none}
+.progress.show{display:block}.progress i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
+.log{margin-top:12px;font-size:14px;line-height:1.65;background:var(--warn);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.info{margin-top:14px;border:1px solid var(--gold);background:var(--gold-soft);border-radius:14px;padding:15px 16px}
+.info .tag{font-family:Manrope,sans-serif;font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--gold);text-transform:uppercase}
+.info h3{margin:4px 0 6px;font-size:18px}
+.info p{margin:0;line-height:1.75;font-size:14.5px}
+.note{font-size:13px;color:var(--muted);line-height:1.7;margin-top:12px}
+.how{margin-top:18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.how h2{margin:0 0 6px;font-size:19px}
+.how p.lead{color:var(--muted);margin:0 0 14px;line-height:1.75}
+.how ol{margin:0;padding-left:22px;line-height:1.95}
+.visitor{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+@media(max-width:700px){.visitor{grid-template-columns:1fr}}
+.vcard{background:var(--surface2);border-radius:14px;padding:15px;font-size:14px;line-height:1.7}
+.vcard b{display:block;margin-bottom:5px;font-size:15px}
+/* AI GUIDE BOT */
+.bot-panel{margin-top:18px;background:var(--surface);border:1.5px solid var(--accent);border-radius:var(--radius);overflow:hidden}
+.bot-top{display:flex;gap:14px;align-items:flex-start;padding:18px 18px 14px;background:linear-gradient(120deg,var(--accent-soft),var(--surface) 70%)}
+.bot-avatar{width:52px;height:52px;border-radius:16px;background:var(--accent);display:grid;place-items:center;flex:none;box-shadow:0 8px 20px rgba(14,124,107,.25)}
+.bot-avatar svg{width:30px;height:30px}
+.bot-top h2{margin:0;font-size:19px;line-height:1.3}
+.bot-top p{margin:4px 0 0;color:var(--muted);font-size:14px;line-height:1.65}
+.bot-status{display:inline-flex;align-items:center;gap:7px;margin-top:8px;font-size:12.5px;font-weight:800;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 10px}
+.bot-status i{width:8px;height:8px;border-radius:50%;background:#12b76a;display:block;box-shadow:0 0 0 4px rgba(18,183,106,.16)}
+.bot-quick{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 12px}
+.qchip{border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:999px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer;min-height:40px}
+.qchip:active{transform:scale(.97)}
+.bot-chat{margin:0 18px;border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:14px;height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:86%;padding:11px 13px;border-radius:14px;font-size:14.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.msg.bot{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+.msg small{display:block;font-size:11px;font-weight:800;letter-spacing:.04em;opacity:.75;margin-bottom:3px}
+.bot-controls{display:flex;gap:8px;padding:14px 18px 6px;flex-wrap:wrap}
+.bot-controls input{flex:1 1 200px;border:1px solid var(--line);border-radius:999px;padding:12px 16px;background:var(--surface);color:var(--ink);min-height:48px;font-size:15px}
+.bot-controls .btn{flex:0 0 auto;min-width:auto}
+.bot-toggles{display:flex;gap:8px;flex-wrap:wrap;padding:8px 18px 16px}
+.toggle-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 12px;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.toggle-btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bot-note{padding:0 18px 16px;margin:0;color:var(--muted);font-size:12.5px;line-height:1.6}
+.typing{font-size:13px;color:var(--muted);padding:0 18px;display:none}
+.typing.show{display:block}
+/* TRILINGUAL — language switchers, video language, captions */
+.lang-switch{display:flex;gap:6px;flex-wrap:wrap}
+.lang-btn{border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:9px 14px;font-weight:800;font-size:13.5px;cursor:pointer;min-height:44px}
+.lang-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.lang-btn.small{padding:6px 10px;min-height:36px;font-size:12px}
+.video-lang-bar{margin-top:14px;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.video-lang-bar b{display:block;font-size:13.5px;margin-bottom:4px}
+.video-lang-bar p{margin:0 0 10px;font-size:13px;color:var(--muted);line-height:1.6}
+.vlang-status{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.vlang-status i{font-style:normal;font-size:12px;font-weight:700;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 9px}
+.vlang-status i.on{border-color:var(--accent);color:var(--accent-dark);background:var(--accent-soft)}
+.ar-caption{position:absolute;left:8px;right:8px;bottom:46px;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;line-height:1.55;padding:7px 10px;border-radius:8px;max-height:3.6em;overflow:hidden;transition:opacity .6s ease;pointer-events:none;z-index:2}
+.ar-caption.fade{opacity:0;pointer-events:none}
+.ar-lang-row{background:#0a0f0c;border-top:2px solid #e9c46a;padding:10px 10px 12px;cursor:grab}
+.ar-lang-head{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#fff;font-size:13px;font-weight:800;margin-bottom:8px;line-height:1.4}
+.ar-drag-hint{color:#e9c46a;font-size:11.5px;font-weight:700;white-space:nowrap}
+.ar-lang-btns{display:flex;gap:8px}
+.ar-lang-btns button{flex:1;border:2px solid rgba(255,255,255,.4);border-radius:999px;padding:12px 4px;font-size:15.5px;font-weight:800;cursor:pointer;background:#fff;color:#17211a;min-height:52px}
+.ar-lang-btns button.active{background:#e9c46a;border-color:#e9c46a;color:#17211a}
+.ar-lang-btns button:active{transform:scale(.97)}
+.bot-lang-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px 0}
+.bot-lang-row span{font-size:13px;font-weight:800}
+/* ===== SIMPLE VISITOR (KIDS) MODE + STAFF EDIT MODE ===== */
+.modebar{display:flex;gap:10px;margin-top:14px}
+.modebar button{flex:1;border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:14px 12px;font-size:16.5px;font-weight:800;cursor:pointer;min-height:56px}
+.modebar button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.modebar button.staff.active{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+body.visitor-mode .staff-only{display:none!important}
+body.staff-mode .visitor-only{display:none!important}
+body.visitor-mode .layout{grid-template-columns:1fr}
+.simple-steps{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.simple-steps span{flex:1 1 150px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15.5px;font-weight:800;line-height:1.5;text-align:center}
+.kid-picker{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.kid-picker h2{margin:0;font-size:21px}
+.kid-picker p{margin:5px 0 0;color:var(--muted);font-size:14.5px;line-height:1.65}
+.kid-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:14px}
+@media(max-width:480px){.kid-grid{grid-template-columns:1fr 1fr;gap:10px}}
+.kid-card{border:2.5px solid var(--line);background:var(--surface2);border-radius:16px;padding:10px;cursor:pointer;text-align:center;color:var(--ink);width:100%}
+.kid-card.sel{border-color:var(--accent);background:var(--accent-soft)}
+.kid-card img{width:100%;height:130px;object-fit:cover;border-radius:11px;display:block}
+@media(max-width:480px){.kid-card img{height:96px}}
+.kid-card b{display:block;font-size:17px;margin-top:9px;line-height:1.4}
+.kid-card span{display:block;font-size:13px;color:var(--muted);margin-top:2px;line-height:1.5}
+body.visitor-mode .controls .btn{font-size:17.5px;padding:16px;min-height:62px}
+.kid-detail{margin-top:14px;border:2px solid var(--accent);background:var(--accent-soft);border-radius:16px;padding:16px 17px}
+.kid-detail h3{margin:0 0 6px;font-size:20px;line-height:1.4}
+.kid-detail p{margin:0;font-size:15.5px;line-height:1.8}
+.kid-detail ul{margin:10px 0 0;padding-left:20px;font-size:14.5px;line-height:1.85}
+.kid-detail .fun{margin-top:10px;background:var(--surface);border-radius:10px;padding:10px 12px;font-size:14.5px;line-height:1.7}
+
+/* ===== GLASS THEME — clear glass / glassmorphism, light Sri Lankan heritage ===== */
+body{background:linear-gradient(155deg,#eaf4f2 0%,#eef3ec 45%,#f3efe4 100%);background-attachment:fixed}
+@media (prefers-color-scheme: dark){ body{background:linear-gradient(155deg,#0b2422 0%,#0d1f1a 50%,#1d1a10 100%);background-attachment:fixed} }
+.panel,.stage-panel,.kid-picker,.all-gallery,.how,.bot-panel,.kid-card,.exhibit,.gcard,.vcard,.simple-steps span{
+  background:rgba(255,255,255,.52)!important;
+  -webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);
+  border:1px solid rgba(255,255,255,.75)!important;
+  box-shadow:0 10px 30px rgba(23,60,50,.10), inset 0 1px 0 rgba(255,255,255,.8);
+}
+@media (prefers-color-scheme: dark){
+  .panel,.stage-panel,.kid-picker,.all-gallery,.how,.bot-panel,.kid-card,.exhibit,.gcard,.vcard,.simple-steps span{
+    background:rgba(24,38,32,.55)!important;border:1px solid rgba(255,255,255,.16)!important;
+    box-shadow:0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.10);
+  }
+}
+.museum-band{background:linear-gradient(120deg,rgba(9,84,70,.88),rgba(14,124,107,.82) 60%,rgba(169,123,47,.85));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.35);box-shadow:0 14px 34px rgba(9,60,48,.22)}
+.modebar button{background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1.5px solid rgba(255,255,255,.8);box-shadow:0 6px 18px rgba(23,60,50,.10)}
+.kid-card.sel,.exhibit.sel{border-color:var(--accent)!important;background:rgba(223,242,236,.72)!important}
+.info,.kid-detail{background:rgba(255,248,225,.60)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1.5px solid rgba(255,255,255,.8)!important;box-shadow:0 10px 26px rgba(120,90,20,.12)}
+.kid-detail{border-color:rgba(14,124,107,.45)!important;background:rgba(230,246,241,.62)!important}
+.log{background:rgba(255,250,230,.62)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.sliderrow,.video-lang-bar,.bot-chat{background:rgba(255,255,255,.42)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.btn{background:rgba(255,255,255,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.btn.primary{background:var(--accent)} .btn.dark{background:var(--ink)}
+input,textarea,.bot-controls input{background:rgba(255,255,255,.65)!important}
+
+/* ===== LIQUID GLASS ON BLACK + RED — clear glass, dark red-black backdrop ===== */
+:root{
+  --bg:#140409; --ink:#fdf4f1; --muted:#efc9c2; --line:rgba(255,255,255,.34);
+  --surface:rgba(255,255,255,.10); --surface2:rgba(255,255,255,.08);
+  --accent:#e0483a; --accent-dark:#ffb3ab; --accent-soft:rgba(224,72,58,.24);
+  --gold:#f2b45e; --gold-soft:rgba(242,180,94,.16); --warn:rgba(46,8,12,.55);
+  color-scheme:dark;
+}
+body{background:linear-gradient(155deg,#020102 0%,#180409 34%,#45060f 68%,#070208 100%)!important;background-attachment:fixed;color:var(--ink)}
+.panel,.stage-panel,.kid-picker,.all-gallery,.how,.bot-panel,.kid-card,.exhibit,.gcard,.vcard,.simple-steps span{
+  background:linear-gradient(135deg,rgba(255,255,255,.20),rgba(255,255,255,.05) 52%,rgba(255,255,255,.13))!important;
+  -webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);
+  border:1px solid rgba(255,255,255,.50)!important;
+  box-shadow:0 18px 42px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.55), inset 0 -20px 34px rgba(255,255,255,.05);
+}
+.stage-panel{position:relative}
+.stage-panel::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.15) 46%,rgba(255,255,255,.04) 56%,transparent 72%);background-size:260% 100%;animation:liquidSheen 9s ease-in-out infinite}
+@keyframes liquidSheen{0%,100%{background-position:110% 0}50%{background-position:-30% 0}}
+@media (prefers-reduced-motion: reduce){.stage-panel::after{animation:none}}
+.museum-band{background:linear-gradient(120deg,rgba(24,2,6,.90),rgba(122,10,22,.84) 55%,rgba(224,72,58,.78));border:1px solid rgba(255,255,255,.4);box-shadow:0 16px 38px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.35)}
+.modebar button{background:rgba(255,255,255,.13);-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6);border:1.5px solid rgba(255,255,255,.5);color:var(--ink);box-shadow:0 8px 22px rgba(0,0,0,.4)}
+.modebar button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.modebar button.staff.active{background:#fdf4f1;border-color:#fdf4f1;color:#2b060a}
+.btn{background:rgba(255,255,255,.14);color:var(--ink);border-color:rgba(255,255,255,.42)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.dark{background:#fdf4f1;color:#2b060a;border-color:#fdf4f1}
+.lang-btn{background:rgba(255,255,255,.12);color:var(--ink);border-color:rgba(255,255,255,.42)}
+.lang-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+input,textarea,.bot-controls input{background:rgba(255,255,255,.13)!important;color:var(--ink);border-color:rgba(255,255,255,.4)}
+input::placeholder,textarea::placeholder{color:rgba(253,244,241,.55)}
+.log{background:rgba(46,8,12,.55)!important;color:var(--ink);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.info,.kid-detail{background:rgba(64,14,14,.42)!important;border:1.5px solid rgba(255,255,255,.45)!important;color:var(--ink);box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.kid-detail{border-color:rgba(224,72,58,.6)!important;background:rgba(70,16,18,.45)!important}
+.kid-detail .fun{background:rgba(255,255,255,.12);color:var(--ink)}
+.sliderrow,.video-lang-bar,.bot-chat{background:rgba(255,255,255,.09)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.qchip,.toggle-btn{background:rgba(255,255,255,.12);color:var(--ink);border-color:rgba(255,255,255,.4)}
+.toggle-btn.on{background:#fdf4f1;color:#2b060a;border-color:#fdf4f1}
+.textbtn{color:#ff9a8a}
+.kid-card.sel,.exhibit.sel{border-color:var(--accent)!important;background:rgba(224,72,58,.22)!important}
+.gcard .gbtn{background:var(--accent)}
+.drop{background:rgba(255,255,255,.07)}
+.bot-top{background:linear-gradient(120deg,rgba(224,72,58,.20),rgba(255,255,255,.03) 70%)}
+.msg.bot{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:var(--ink)}
+
+/* ===== FULL APP SHELL — installable, full-screen app (not a website page) ===== */
+html{height:100%}
+html,body{height:100%;height:100dvh}
+body{display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;padding-bottom:0}
+.wrap{flex:1;min-height:0;width:100%;max-width:1180px;margin:0 auto;padding:0;display:flex;flex-direction:column}
+@media(min-width:900px){
+  .wrap{max-width:540px;border-left:1px solid rgba(255,255,255,.28);border-right:1px solid rgba(255,255,255,.28);box-shadow:0 0 90px rgba(0,0,0,.7)}
+}
+.app-topbar{flex:none;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:linear-gradient(120deg,rgba(24,2,6,.92),rgba(122,10,22,.88) 60%,rgba(160,30,32,.85));-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border-bottom:1px solid rgba(255,255,255,.35);box-shadow:0 10px 26px rgba(0,0,0,.45);z-index:20}
+.app-topbar img{width:38px;height:38px;border-radius:11px;flex:none;box-shadow:0 4px 12px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.4)}
+.app-topbar .tt{min-width:0;flex:1}
+.app-topbar .tt b{display:block;font-size:15.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-topbar .tt span{display:block;font-size:11.5px;color:#f3c6bf;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.netchip{flex:none;font-size:11.5px;font-weight:800;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:6px 9px;background:rgba(255,255,255,.12);display:inline-flex;align-items:center;gap:6px}
+.netchip i{width:8px;height:8px;border-radius:50%;background:#12b76a;box-shadow:0 0 0 3px rgba(18,183,106,.22);display:block}
+.netchip.off i{background:#e0483a;box-shadow:0 0 0 3px rgba(224,72,58,.25)}
+.iconbtn{flex:none;width:44px;height:44px;min-height:44px;border-radius:13px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.13);color:#fff;font-size:19px;cursor:pointer;display:grid;place-items:center;padding:0}
+.iconbtn:active{transform:scale(.94)}
+.app-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:14px 14px 26px;-webkit-overflow-scrolling:touch;scrollbar-width:thin;overscroll-behavior:contain}
+.app-scroll .layout{margin-top:14px}
+.app-scroll .museum-band{border-radius:20px;padding:16px 18px 14px}
+.app-scroll .museum-band h1{font-size:23px}
+.app-scroll .museum-band .si{font-size:16.5px}
+.app-scroll .museum-band .ta{font-size:13px}
+.app-scroll .museum-band p{font-size:12.5px;line-height:1.65;margin-top:8px}
+.app-tabbar{flex:none;display:flex;gap:6px;padding:9px 10px calc(9px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:linear-gradient(180deg,rgba(30,4,10,.88),rgba(12,1,4,.96));-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border-top:1px solid rgba(255,255,255,.32);box-shadow:0 -10px 26px rgba(0,0,0,.45);z-index:20}
+.tab-btn{flex:1;border:1.5px solid transparent;background:transparent;color:#eec9c3;border-radius:15px;padding:8px 2px 7px;font-size:12px;font-weight:800;cursor:pointer;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;line-height:1.25}
+.tab-btn .tic{font-size:21px;line-height:1}
+.tab-btn.active{background:rgba(224,72,58,.28);border-color:rgba(255,255,255,.4);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.tab-btn:active{transform:scale(.96)}
+body.visitor-mode .tab-guide,body.visitor-mode .tab-info{display:none}
+#splash{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:28px;background:linear-gradient(160deg,#020102 0%,#2b040c 45%,#5c0714 78%,#0a0208 100%);color:#fdf4f1;transition:opacity .55s ease}
+#splash.done{opacity:0;pointer-events:none}
+#splash img{width:104px;height:104px;border-radius:28px;border:1.5px solid rgba(255,255,255,.5);box-shadow:0 22px 48px rgba(0,0,0,.6)}
+#splash h2{margin:4px 0 0;font-size:24px;line-height:1.3}
+#splash p{margin:0;color:#f0c4bd;font-size:14px;line-height:1.6}
+#splash .loadbar{width:170px;height:6px;border-radius:999px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:8px}
+#splash .loadbar i{display:block;height:100%;width:40%;border-radius:999px;background:#f2b45e;animation:loadslide 1.1s ease-in-out infinite alternate}
+@keyframes loadslide{from{transform:translateX(-60%)}to{transform:translateX(280%)}}
+@media (prefers-reduced-motion: reduce){#splash .loadbar i{animation:none;width:100%}}
+.install-card{margin-top:14px;border-radius:var(--radius);padding:17px 18px;background:linear-gradient(135deg,rgba(255,255,255,.20),rgba(255,255,255,.05) 52%,rgba(255,255,255,.13));-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);border:1px solid rgba(255,255,255,.5);box-shadow:0 18px 42px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.55)}
+.install-card h2{margin:0;font-size:18px;line-height:1.4}
+.install-card p{margin:6px 0 0;font-size:13.5px;line-height:1.7;color:var(--muted)}
+.install-row{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+.install-row .btn{flex:1 1 150px}
+.install-status{margin-top:11px;font-size:13px;font-weight:700;line-height:1.6;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.32);border-radius:11px;padding:9px 12px}
+input,textarea{user-select:text;-webkit-user-select:text}
+/* ===== STAFF LOGIN — locked Staff / Edit mode ===== */
+.modebar button.lockbtn{flex:0 0 auto;font-size:13.5px;padding:10px 14px;min-height:48px;background:rgba(224,72,58,.25)}
+body.staff-mode #btnLockStaff{display:block!important}
+.login-overlay{position:fixed;inset:0;z-index:280;background:rgba(5,0,3,.74);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px}
+.login-card{width:100%;max-width:400px;border-radius:22px;padding:24px 22px 20px;text-align:center;background:linear-gradient(150deg,rgba(70,10,20,.94),rgba(24,2,8,.97));border:1.5px solid rgba(255,255,255,.5);box-shadow:0 30px 70px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.4);color:var(--ink)}
+.login-ic{font-size:42px;line-height:1}
+.login-card h2{margin:10px 0 4px;font-size:22px}
+.login-card p{margin:0;font-size:14px;line-height:1.7;color:var(--muted)}
+.login-card form{margin-top:16px}
+.login-card input{width:100%;border:1.5px solid rgba(255,255,255,.5);border-radius:14px;background:rgba(255,255,255,.14);color:#fff;padding:14px 16px;font-size:17px;min-height:54px;text-align:center}
+.login-card input::placeholder{color:rgba(253,244,241,.55)}
+.login-err{margin-top:10px;font-size:13.5px;font-weight:700;color:#ffb3ab;background:rgba(224,72,58,.18);border:1px solid rgba(224,72,58,.55);border-radius:11px;padding:9px 12px;line-height:1.55}
+.login-row{display:flex;gap:9px;margin-top:14px}
+.login-row .btn{flex:1}
+.login-note{margin-top:14px!important;font-size:12.5px!important}
+/* ===== INSTALL STEPS — per-phone numbered guide ===== */
+.install-steps{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:istep}
+.install-steps li{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.32);border-radius:12px;padding:10px 12px 10px 44px;font-size:14px;line-height:1.65;position:relative}
+.install-steps li::before{counter-increment:istep;content:counter(istep);position:absolute;left:11px;top:9px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;font-size:13.5px;display:grid;place-items:center;font-family:Manrope,sans-serif}
+.install-steps li b{color:#fff}
+.install-plat{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.install-plat button{flex:1 1 100px;border:1.5px solid rgba(255,255,255,.42);background:rgba(255,255,255,.10);color:var(--ink);border-radius:999px;padding:10px 8px;font-size:13.5px;font-weight:800;cursor:pointer;min-height:46px}
+.install-plat button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+body.standalone #installCard{display:none!important}
+/* ===== GITHUB HOSTING — sw.js download card ===== */
+.github-code{margin-top:12px;background:rgba(0,0,0,.58);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:12px;max-height:280px;overflow:auto}
+.github-code summary{cursor:pointer;font-weight:800;font-size:14px;color:#fff;padding:2px 0}
+.github-code pre{margin:10px 0 2px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.55;color:#ffe9e4;white-space:pre;overflow-x:auto;-webkit-overflow-scrolling:touch}
+a.btn{text-decoration:none}
+</style>
+</head>
+<body class="visitor-mode" data-screen="home">
+<div id="splash" role="status" aria-label="App එක open වෙනවා">
+  <img src="assets/app-icon-192.png" alt="">
+  <h2>Colombo National Museum<br>AR Photo Video</h2>
+  <p>කෞතුකාගාරය — AR App එක open වෙනවා…</p>
+  <div class="loadbar"><i></i></div>
+</div>
+<div class="wrap">
+  <div class="app-topbar">
+    <img src="assets/app-icon-192.png" alt="">
+    <div class="tt"><b>Museum AR</b><span>කොළඹ ජාතික කෞතුකාගාරය • AR Photo Video</span></div>
+    <span class="netchip" id="netChip"><i></i><span id="netChipText">Online</span></span>
+    <button type="button" class="iconbtn" id="btnAppInstall" aria-label="App එක install කරන්න" title="Install">⬇️</button>
+    <button type="button" class="iconbtn" id="btnAppFull" aria-label="Full screen" title="Full Screen">⛶</button>
+  </div>
+  <div class="app-scroll" id="appScroll">
+
+  <header class="museum-band">
+    <div class="kicker">National Museum • AR Visitor Experience</div>
+    <h1>Colombo National Museum</h1>
+    <div class="si">කොළඹ ජාතික කෞතුකාගාරය — AR Photo Video</div>
+    <div class="ta">கொழும்பு தேசிய அருங்காட்சியகம்</div>
+    <p>Photo එකට camera එක අල්ලන්න — video එක play වෙනවා! 📷 → 🔍 → ▶️ විනාඩියකටත් අඩුවෙන්, ලේසියෙන්ම.<br><span style="font-size:13.5px;opacity:.92">සටහන: “Kalmunai National Museum” නමින් කෞතුකාගාරයක් නිල ලැයිස්තුවල හමු වුණේ නෑ. මේ app එක කොළඹ ජාතික කෞතුකාගාරය ගැන — 1877 ජනවාරි 1 විවෘතයි, Gallery 1 — ගල් යුගය.</span></p>
+    <div class="pills staff-only" aria-live="polite">
+      <span class="pill"><span class="dot" id="dotExhibit"></span> ප්‍රදර්ශනය: <span id="pillExhibit">තෝරලා නෑ</span></span>
+      <span class="pill"><span class="dot" id="dotPhoto"></span> Photo: <span id="pillPhoto">තෝරලා නෑ</span></span>
+      <span class="pill"><span class="dot" id="dotVideo"></span> History Video: <span id="pillVideo">තෝරලා නෑ</span></span>
+      <span class="pill"><span class="dot" id="dotCam"></span> Camera: <span id="pillCam">Off</span></span>
+    </div>
+  </header>
+
+  <div class="modebar" role="group" aria-label="View mode">
+    <button type="button" id="modeVisitor" class="active">👧 Visitor — ලේසි විදිය</button>
+    <button type="button" id="modeStaff" class="staff">🔐 Staff Edit — Login ඕනේ</button>
+    <button type="button" id="btnLockStaff" class="staff-only lockbtn" style="display:none">🔒 Lock</button>
+  </div>
+
+  <!-- STAFF LOGIN — locked: staff & owner only -->
+  <div class="login-overlay" id="staffLogin" style="display:none" role="dialog" aria-modal="true" aria-label="Staff login">
+    <div class="login-card">
+      <div class="login-ic" aria-hidden="true">🔐</div>
+      <h2>Staff Login</h2>
+      <p>Staff / Edit mode එක කාර්ය මණ්ඩලයට (Staff) සහ Owner ට විතරයි. Staff ID එකයි Password එකයි type කරන්න.</p>
+      <form id="staffLoginForm">
+        <input id="staffIdInput" type="text" placeholder="Staff ID එක type කරන්න" autocomplete="off" autocapitalize="words" aria-label="Staff ID">
+        <input id="staffPwInput" type="password" placeholder="Password එක type කරන්න" autocomplete="off" inputmode="numeric" aria-label="Staff Password" style="margin-top:10px">
+        <div class="login-err" id="staffLoginErr" style="display:none" role="alert"></div>
+        <div class="login-row">
+          <button type="button" class="btn" id="staffLoginCancel">Cancel</button>
+          <button type="submit" class="btn primary" id="staffLoginGo">🔓 Unlock</button>
+        </div>
+      </form>
+      <p class="login-note">Visitors ලට තියෙන්නේ camera එකෙන් photo එක scan කරලා video එක බලන view එක විතරයි — Staff mode එක එයාලට open කරන්න බෑ.</p>
+    </div>
+  </div>
+
+  <!-- INSTALL / APP CARD -->
+  <section class="install-card" id="installCard" aria-label="App එක install කරන්න">
+    <h2>📲 මේක App එකක් — Phone එකේ Home Screen එකට දාගන්න</h2>
+    <p>මේ link එක phone එකේ browser එකෙන් open කරලා, යට steps ටික කළාම <b>Museum AR</b> icon එක home screen එකට එනවා. ඊට පස්සේ browser එක ඕනේ නෑ — icon එක ඔබපු ගමන් app එක full-screen open වෙනවා. Gallery photos සහ videos app එක ඇතුළෙම save වෙන නිසා, පස්සේ connection එක නැතුවත් app එක open වෙනවා.</p>
+    <div class="install-row">
+      <button type="button" class="btn primary" id="btnInstall">⬇️ App එක Install කරන්න</button>
+      <button type="button" class="btn" id="btnFull2">⛶ Full Screen බලන්න</button>
+    </div>
+    <div class="install-plat" role="group" aria-label="Phone එක තෝරන්න">
+      <button type="button" data-plat="android" class="active">🤖 Android</button>
+      <button type="button" data-plat="ios">🍎 iPhone</button>
+      <button type="button" data-plat="opera">🌐 Opera</button>
+    </div>
+    <ol class="install-steps" id="installSteps"></ol>
+    <div class="install-status" id="installStatus">📱 උඩ “App එක Install කරන්න” button එක ඔබන්න — browser එක install අහනවා නම් <b>Install</b> ඔබන්න.</div>
+  </section>
+
+  <!-- GITHUB HOSTING — full app download (all files, correct structure) -->
+  <section class="install-card" id="githubCard" aria-label="GitHub එකේ host කරන්න සම්පූර්ණ app එක ගන්න">
+    <h2>🌐 GitHub එකේ Host කරන්න — සම්පූර්ණ App එකම මෙතනින් ගන්න</h2>
+    <p>යට ලොකු button එකෙන් <b>files ඔක්කොම එක ZIP එකකින්</b> download වෙනවා — <b>index.html</b>, <b>sw.js</b>, <b>manifest</b> එක සහ <b>assets folder එකම</b> (gallery photos, videos, icons ඔක්කොම). Folder structure එක හරියටම තියෙනවා: index.html එකයි sw.js එකයි root එකේ, අනිත් ඔක්කොම assets එක ඇතුළේ.</p>
+    <div class="install-row">
+      <a class="btn primary" id="btnZipDownload" href="assets/museum-ar-app.zip" download="museum-ar-app.zip" style="font-size:16.5px;min-height:58px">⬇️ සම්පූර්ණ App එක Download කරන්න (ZIP)</a>
+    </div>
+    <div class="github-code" style="max-height:none">
+      <summary style="cursor:default">📁 ZIP එක ඇතුළේ තියෙන files</summary>
+      <pre>museum-ar-app/
+├─ index.html          ← root එකේ
+├─ sw.js               ← root එකේ (index.html ළඟම)
+└─ assets/
+   ├─ manifest.webmanifest
+   ├─ app-icon-192.png / app-icon-512.png
+   ├─ app-screenshot.jpg
+   ├─ exhibit-*.webp   ← gallery photos 12
+   └─ exhibit-*.mp4    ← history videos 14</pre>
+    </div>
+    <ol class="install-steps">
+      <li>උඩ button එකෙන් <b>ZIP එක download</b> කරලා, ඒක <b>unzip / extract</b> කරන්න.</li>
+      <li>GitHub එකේ <b>New repository</b> එකක් හදන්න.</li>
+      <li>Unzip කරපු <b>files ඔක්කොම</b> repo එකට upload කරන්න — <b>index.html</b> එකයි <b>sw.js</b> එකයි root එකේම, <b>assets</b> folder එක ඒ විදියටම (folder එක පිටින්ම drag කරන්න).</li>
+      <li>Repo එකේ <b>Settings → Pages</b> → Branch එකට <b>main / (root)</b> තෝරලා <b>Save</b> කරන්න.</li>
+      <li>විනාඩියකින් <b>https://…github.io/…</b> link එක ලෑස්ති වෙනවා — ඒ link එක <b>Chrome</b> එකෙන් open කරන්න. <b>Install</b> prompt එක එනවා, Install ඔබපු ගමන් <b>Museum AR</b> icon එක home screen එකට එනවා.</li>
+    </ol>
+    <p style="margin-top:12px">sw.js එක විතරක් වෙනම ඕනේ නම්:</p>
+    <div class="install-row">
+      <a class="btn" id="btnSwDownload" href="assets/github-sw.js" download="sw.js">⬇️ sw.js විතරක් Download</a>
+      <button type="button" class="btn" id="btnSwCopy">📋 sw.js Code එක Copy කරන්න</button>
+    </div>
+    <details class="github-code">
+      <summary>📄 sw.js code එක බලන්න (download වුණේ නැත්නම් මෙතනින් copy කරන්න)</summary>
+      <pre id="swCode">sw.js code එක load වෙනවා…</pre>
+    </details>
+    <div class="install-status" id="swStatus">⬇️ මුලින්ම උඩ ලොකු button එකෙන් <b>සම්පූර්ණ ZIP එක</b> download කරන්න — ඒක ඇතුළේ files ඔක්කොම හරි structure එකෙන් තියෙනවා.</div>
+  </section>
+
+  <!-- SIMPLE VISITOR / KIDS VIEW -->
+  <section class="kid-picker visitor-only" id="kidPicker" aria-label="Exhibit තෝරන්න">
+    <h2>1️⃣ මොකක්ද බලන්නේ? Photo එකක් තෝරන්න 👇</h2>
+    <p>ලොකු photo එකක් ඔබන්න. ඊට පස්සේ camera එක දාලා video එක බලන්න — විතරයි!</p>
+    <div class="kid-grid">
+      <button type="button" class="kid-card sel" data-kid="stoneage"><img src="assets/exhibit-stoneage.webp" alt="ගල් යුගය — Gallery 1"><b>🪨 ගල් යුගය</b><span>කොළඹ • ගල් මෙවලම්</span></button>
+      <button type="button" class="kid-card" data-kid="anuradhapura"><img src="assets/exhibit-anuradhapura.webp" alt="අනුරාධපුරය — Gallery 2"><b>🏯 අනුරාධපුරය</b><span>කොළඹ • පැරණි රාජධානිය</span></button>
+      <button type="button" class="kid-card" data-kid="polonnaruwa"><img src="assets/exhibit-polonnaruwa.webp" alt="පොළොන්නරුව — Gallery 3"><b>🕉️ පොළොන්නරුව</b><span>කොළඹ • ලෝකඩ පිළිම</span></button>
+      <button type="button" class="kid-card" data-kid="transitional"><img src="assets/exhibit-transitional.webp" alt="සංක්‍රාන්ති යුගය — Transitional Gallery"><b>📜 සංක්‍රාන්ති යුගය</b><span>කොළඹ • පැරණි පොත්, ගල් පුවරුව</span></button>
+      <button type="button" class="kid-card" data-kid="kandy"><img src="assets/exhibit-kandy.webp" alt="මහනුවර යුගය — Gallery 5"><b>👑 මහනුවර යුගය</b><span>කොළඹ • රජ්ජුරුවන්ගේ දේවල්</span></button>
+      <button type="button" class="kid-card" data-kid="stone"><img src="assets/exhibit-stone.webp" alt="ගල් පුරාවස්තු — Gallery 6"><b>🗿 ගල් පුරාවස්තු</b><span>කොළඹ • ගල් කැටයම්</span></button>
+      <button type="button" class="kid-card" data-kid="tholuwila"><img src="assets/exhibit-tholuwila.webp" alt="තොලුවිල බුදු පිළිමය — Lobby"><b>🧘 තොලුවිල බුදු පිළිමය</b><span>කොළඹ • ලොකු බුදු පිළිමය</span></button>
+      <button type="button" class="kid-card" data-kid="arts"><img src="assets/exhibit-arts.webp" alt="කලා සහ අත්කම් — උඩ මහල"><b>🎭 කලා සහ අත්කම්</b><span>කොළඹ • වෙස් මුහුණු, ඇඳුම්</span></button>
+      <button type="button" class="kid-card" data-kid="coins"><img src="assets/exhibit-coins.webp" alt="කාසි සහ මුදල් — උඩ මහල"><b>🪙 කාසි සහ මුදල්</b><span>කොළඹ • පැරණි කාසි</span></button>
+      <button type="button" class="kid-card" data-kid="arms"><img src="assets/exhibit-artefacts.webp" alt="ආයුධ — උඩ මහල"><b>⚔️ ආයුධ</b><span>කොළඹ • පැරණි ආයුධ</span></button>
+      <button type="button" class="kid-card" data-kid="banners"><img src="assets/exhibit-photos.webp" alt="ධජ සහ පතාක — උඩ මහල"><b>🚩 ධජ සහ පතාක</b><span>කොළඹ • රාජකීය ධජ</span></button>
+      </div>
+    <div style="margin-top:16px">
+      <b style="font-size:15.5px">2️⃣ භාෂාව තෝරන්න 🌐</b>
+      <div class="lang-switch" style="margin-top:8px" role="group" aria-label="Video language">
+        <button type="button" class="lang-btn active" data-vlang="si" style="flex:1;font-size:16px;padding:13px">සිංහල</button>
+        <button type="button" class="lang-btn" data-vlang="ta" style="flex:1;font-size:16px;padding:13px">தமிழ்</button>
+        <button type="button" class="lang-btn" data-vlang="en" style="flex:1;font-size:16px;padding:13px">English</button>
+      </div>
+    </div>
+    <div class="simple-steps"><span>📷<br>Camera එක දාන්න</span><span>🔍<br>Photo එක scan වෙනවා</span><span>▶️<br>Video එක play වෙනවා</span></div>
+  </section>
+
+  <!-- STAFF ONLY: detailed gallery of the 4 sample photos in this app -->
+  <section class="all-gallery staff-only" id="allGallery" aria-label="App එකේ ආදර්ශ Photos සහ විස්තර">
+    <h2>🖼️ කොළඹ ජාතික කෞතුකාගාරය — Galleries 11 ම (Staff විස්තර)</h2>
+    <p class="lead">කොළඹ ජාතික කෞතුකාගාරයේ galleries 11 ම මෙතන තියෙනවා: Gallery 1–6, Transitional, Tholuwila Buddha සහ උඩ මහලේ 4. Photos සහ video clips <b>sample</b> ඒවා — scan කරන්න ඇත්ත photo එක කෞතුකාගාරයේ අවසර ඇතුව එතනදීම අරගෙන Staff Edit (Step 2/3) එකෙන් දාන්න. හැම exhibit එකකම video එක play වෙනකොට කතාව සහ උපසිරැසි සිංහල / தமிழ் / English භාෂාවෙන් එනවා. මූලාශ්‍ර: AmazingLanka — Colombo National Museum; Sunday Times FunDay.</p>
+    <div class="gallery-grid">
+      <article class="gcard">
+        <img src="assets/exhibit-stoneage.webp" alt="ගල් යුගය — Gallery 1">
+        <div class="gcard-body">
+          <span class="tag">Gallery 1 • Pre & Protohistoric • 1/11</span>
+          <h3>🪨 ගල් යුගය — Gallery 1</h3>
+          <p>කොළඹ ජාතික කෞතුකාගාරය 1877 ජනවාරි 1 විවෘත වුණා. Gallery 1 (Pre & Protohistoric) එකේ පාහියන්ලෙන, බටදොඹලෙන, බෙලිලෙන, බුන්දල, මිනිහන්ගල්කන්ද වගේ තැන්වලින් හමු වුණු ගල් සහ ඇට මෙවලම්, මැටි රූප, භාජන කැබලි සහ පොම්පරිප්පුව උර්න් භූමදාන තියෙනවා.</p>
+          <p>🎬 <b>අලුත් video එක:</b> ගල් යුගයේ මිනිස්සු ගුහාවක් ළඟ ජීවත් වෙන, ඇවිදින, ගල් මෙවලම් හදන, ගින්දර තියන ජීවමාන animation දර්ශනයක් — තත්පර 10යි. Photo එක zoom කරන එකක් නෙවෙයි, මිනිස්සු ඇත්තටම චලනය වෙනවා.</p>
+          <ul class="gitems"><li><b>1. ගල් සහ ඇට වලින් හදපු මෙවලම්</b></li><li><b>2. මැටි රූප සහ භාජන කැබලි</b></li><li><b>3. පොම්පරිප්පුව උර්න් භූමදාන (මැටි කළවල භූමදානය)</b></li></ul>
+          <button type="button" class="gbtn" data-select="stoneage">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-anuradhapura.webp" alt="අනුරාධපුරය — Gallery 2">
+        <div class="gcard-body">
+          <span class="tag">Gallery 2 • Anuradhapura • 2/11</span>
+          <h3>🏯 අනුරාධපුරය — Gallery 2</h3>
+          <p>Gallery 2 එකේ අනුරාධපුර යුගයේ ගොවිතැන, වාරිමාර්ග, වෙළඳාම, භාෂාව සහ සාහිත්‍යය, බුද්ධාගම සහ හින්දු ආගම ගැන කියවෙනවා. ගල් සහ ලෝකඩ පිළිම මෙහි ප්‍රධාන ආකර්ෂණයයි.</p>
+          <ul class="gitems"><li><b>1. ගල් සහ ලෝකඩ පිළිම</b></li><li><b>2. ගොවිතැන සහ වැව් (වාරිමාර්ග) දේවල්</b></li><li><b>3. අකුරු සහ භාෂාව ගැන සාක්ෂි</b></li></ul>
+          <button type="button" class="gbtn" data-select="anuradhapura">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-polonnaruwa.webp" alt="පොළොන්නරුව — Gallery 3">
+        <div class="gcard-body">
+          <span class="tag">Gallery 3 • Polonnaruwa • 3/11</span>
+          <h3>🕉️ පොළොන්නරුව — Gallery 3</h3>
+          <p>Gallery 3 එක පොළොන්නරු යුගය ගැන. මෙහි ශිව නටරාජා සහ පාර්වතී දේවියගේ ලෝකඩ පිළිම තියෙනවා — ඒ කාලේ හින්දු සහ බෞද්ධ සංස්කෘති දෙක එකට මිශ්‍ර වුණු හැටි පේනවා.</p>
+          <ul class="gitems"><li><b>1. ශිව නටරාජා ලෝකඩ පිළිමය</b></li><li><b>2. පාර්වතී දේවියගේ පිළිමය</b></li><li><b>3. පොළොන්නරු යුගයේ කලා නිර්මාණ</b></li></ul>
+          <button type="button" class="gbtn" data-select="polonnaruwa">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-transitional.webp" alt="සංක්‍රාන්ති යුගය — Transitional Gallery">
+        <div class="gcard-body">
+          <span class="tag">Transitional Period Gallery • 4/11</span>
+          <h3>📜 සංක්‍රාන්ති යුගය — Transitional Gallery</h3>
+          <p>Transitional Gallery එකේ දඹදෙණිය, ගම්පොළ, යාපහුව, කුරුණෑගල, රයිගම, සීතාවක සහ කෝට්ටේ යුගවල සාක්ෂි තියෙනවා. විශේෂ දේවල් දෙකක්: 13 වෙනි සියවසේ පැරණිම පාලි පුස්කොළ අත්පිටපත, සහ 1911 හමු වුණු 15 වෙනි සියවසේ ගාල්ල ත්‍රිභාෂා පුවරුව (Zheng He).</p>
+          <ul class="gitems"><li><b>1. 13 වෙනි සියවසේ පැරණිම පාලි පුස්කොළ පොත</b></li><li><b>2. ගාල්ලේ ත්‍රිභාෂා ගල් පුවරුව (15 වෙනි සියවස)</b></li><li><b>3. දඹදෙණිය, යාපහුව, කුරුණෑගල කාලේ දේවල්</b></li></ul>
+          <button type="button" class="gbtn" data-select="transitional">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-kandy.webp" alt="මහනුවර යුගය — Gallery 5">
+        <div class="gcard-body">
+          <span class="tag">Gallery 5 • Kandy • 5/11</span>
+          <h3>👑 මහනුවර යුගය — Gallery 5</h3>
+          <p>Gallery 5 එකේ මහනුවර යුගයේ රාජකීය සිංහාසනය, ඔටුන්න, රාජකීය ජැකට්ටුව සහ ඔරලෝසු ඇතුළු, අන්තිම උඩරට රාජධානියේ කලා සහ අත්කම් තියෙනවා.</p>
+          <ul class="gitems"><li><b>1. රාජකීය සිංහාසනය (Royal Seat)</b></li><li><b>2. රාජකීය ඔටුන්න (Royal Crown)</b></li><li><b>3. රජ්ජුරුවන්ගේ ජැකට්ටුව සහ ඔරලෝසු</b></li></ul>
+          <button type="button" class="gbtn" data-select="kandy">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-stone.webp" alt="ගල් පුරාවස්තු — Gallery 6">
+        <div class="gcard-body">
+          <span class="tag">Gallery 6 • Stone Antiquities • 6/11</span>
+          <h3>🗿 ගල් පුරාවස්තු — Gallery 6</h3>
+          <p>Gallery 6 එකේ අනුරාධපුරයේ ඉඳලා මහනුවර වෙනකම් ගල් පුරාවස්තු වර්ග 3කින් තියෙනවා: හින්දු පිළිම, බෞද්ධ පිළිම සහ ශිලා ලේඛන. සඳකඩපහණ, මුරගල්, දොරටු සහ ගනේෂ, විෂ්ණු පිළිම මෙහි තියෙනවා.</p>
+          <ul class="gitems"><li><b>1. සඳකඩපහණ සහ මුරගල්</b></li><li><b>2. බෞද්ධ සහ හින්දු ගල් පිළිම</b></li><li><b>3. ගල් පුවරු අක්ෂර (ශිලා ලේඛන)</b></li></ul>
+          <button type="button" class="gbtn" data-select="stone">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-tholuwila.webp" alt="තොලුවිල බුදු පිළිමය — Lobby">
+        <div class="gcard-body">
+          <span class="tag">Lobby • Tholuwila Buddha • 7/11</span>
+          <h3>🧘 තොලුවිල බුදු පිළිමය — Lobby</h3>
+          <p>කෞතුකාගාරයේ ප්‍රධාන lobby එකේ තියෙන තොලුවිල බුදු පිළිමය හුණුගලින් හදපු, සමාධි ඉරියව්වේ විශිෂ්ට නිර්මාණයක්. එය 9 වෙනි සියවසට (ක්‍රි.ව. 800 විතර) අයිති වන අතර අනුරාධපුර තොලුවිලින් හමු වුණා.</p>
+          <ul class="gitems"><li><b>1. හුණුගල් (limestone) වලින් හදපු පිළිමය</b></li><li><b>2. සමාධි ඉරියව්ව — ඇස් වහගෙන භාවනා කරනවා</b></li><li><b>3. 9 වෙනි සියවසේ නිර්මාණයක්, තොලුවිලින් හමු වුණා</b></li></ul>
+          <button type="button" class="gbtn" data-select="tholuwila">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-arts.webp" alt="කලා සහ අත්කම් — උඩ මහල">
+        <div class="gcard-body">
+          <span class="tag">Upper Floor • Arts & Crafts • 8/11</span>
+          <h3>🎭 කලා සහ අත්කම් — උඩ මහල</h3>
+          <p>උඩ මහලේ කලා සහ අත්කම් ගැලරියේ ආචාර සහ යක්ෂ වෙස් මුහුණු, සාම්ප්‍රදායික ඇඳුම්, ලාකර් වැඩ සහ සංගීත භාණ්ඩ තියෙනවා.</p>
+          <ul class="gitems"><li><b>1. ආචාර සහ යක්ෂ වෙස් මුහුණු</b></li><li><b>2. සාම්ප්‍රදායික ඇඳුම් පැළඳුම්</b></li><li><b>3. ලාකර් වැඩ සහ සංගීත භාණ්ඩ</b></li></ul>
+          <button type="button" class="gbtn" data-select="arts">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-coins.webp" alt="කාසි සහ මුදල් — උඩ මහල">
+        <div class="gcard-body">
+          <span class="tag">Upper Floor • Coins & Currency • 9/11</span>
+          <h3>🪙 කාසි සහ මුදල් — උඩ මහල</h3>
+          <p>උඩ මහලේ කාසි සහ මුදල් ගැලරියේ යුග ගණනාවක කාසි එකතුව තියෙනවා. කාසිවල සලකුණු වලින් ඒ කාලේ වෙළඳාම සහ රාජ්‍ය ගැන දැනගන්න පුළුවන්.</p>
+          <ul class="gitems"><li><b>1. පැරණි රන් සහ රිදී කාසි</b></li><li><b>2. තඹ කාසි එකතුව</b></li><li><b>3. යුග අනුව වෙනස් වුණු මුදල්</b></li></ul>
+          <button type="button" class="gbtn" data-select="coins">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-artefacts.webp" alt="ආයුධ — උඩ මහල">
+        <div class="gcard-body">
+          <span class="tag">Upper Floor • Arms & Armaments • 10/11</span>
+          <h3>⚔️ ආයුධ — උඩ මහල</h3>
+          <p>උඩ මහලේ ආයුධ ගැලරියේ අලංකාර උඩරට ආයුධ ඇතුළු ආයුධ එකතුව තියෙනවා.</p>
+          <ul class="gitems"><li><b>1. අලංකාර උඩරට ආයුධ</b></li><li><b>2. කඩු සහ රාජකීය ආයුධ</b></li><li><b>3. යුග අනුව ආයුධ වෙනස් වුණු හැටි</b></li></ul>
+          <button type="button" class="gbtn" data-select="arms">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      <article class="gcard">
+        <img src="assets/exhibit-photos.webp" alt="ධජ සහ පතාක — උඩ මහල">
+        <div class="gcard-body">
+          <span class="tag">Upper Floor • Standards & Banners • 11/11</span>
+          <h3>🚩 ධජ සහ පතාක — උඩ මහල</h3>
+          <p>උඩ මහලේ ධජ සහ පතාක ගැලරියේ රාජකීය ධජ සහ උත්සව පතාක තියෙනවා.</p>
+          <ul class="gitems"><li><b>1. රාජකීය ධජ (standards)</b></li><li><b>2. උත්සව පතාක (banners)</b></li><li><b>3. ධජවල සලකුණු සහ වර්ණ</b></li></ul>
+          <button type="button" class="gbtn" data-select="banners">▶️ මේක තෝරලා History Play කරන්න</button>
+        </div>
+      </article>
+      </div>
+    <p class="note" style="margin-top:14px">📌 මේ ආදර්ශ photo 4 ට පේන අයිතම 13 (ගල් අත්-කොටුව, ගල් පිහි, කැපුම් මෙවලම්, පැරණි නගරය, වරාය, පැරණි ගොඩනැගිලි, ගල් කුළුණ, ගල් දොරටුව, ගඩොල් ආරුක්කුව, මැටි භාණ්ඩ, පිත්තල පහන්, වියූ කූඩ, නිර්මාණ ආකෘති) මෙතන විස්තර කරලා තියෙනවා. අලුත් photo එකක් තියෙනවා නම් Step 2 එකෙන් දාන්න.</p>
+  </section>
+
+  <div class="layout">
+    <div class="staff-only" id="staffPanels">
+      <!-- EXHIBITS -->
+      <section class="panel">
+        <div class="step-head"><div class="num">1</div><div><h2>ප්‍රදර්ශන කාණ්ඩය තෝරන්න</h2><p class="sub">Photo 4 ම සහ අයිතම 13 ම උඩ සියලුම Photos කොටසේ ලොකුවට පේනවා — මෙතනින් කාණ්ඩය තෝරපු ගමන් ඒ photo එකයි, සම්පූර්ණ විස්තරයයි, history video එකයි ලෑස්ති වෙනවා.</p></div></div>
+        <div class="exhibits" id="exhibitList">
+<button type="button" class="exhibit" data-key="stoneage">
+            <img class="thumb" src="assets/exhibit-stoneage.webp" alt="ගල් යුගය — Gallery 1 — sample photo">
+            <span class="tag">Gallery 1 • Pre & Protohistoric</span><b>🪨 ගල් යුගය — Gallery 1</b>
+            <span class="desc">කොළඹ ජාතික කෞතුකාගාරය 1877 ජනවාරි 1 විවෘත වුණා. Gallery 1 (Pre & Protohistoric) එකේ පාහියන්ලෙන, බටදොඹලෙන, බෙලිලෙන, බුන්දල, මිනිහන්ගල්කන්ද වගේ තැන්වලින් හමු වුණු ගල් සහ ඇට මෙවලම්, මැටි රූප, භාජන කැබලි සහ පොම්පරිප්පුව උර්න් භූමදාන තියෙනවා. Video එක අලුත් ජීවමාන animation එකක් — මිනිස්සු ඇවිදින, වැඩ කරන දර්ශනයක් (තත්පර 10).</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ අලුත් Living Animation (10s)</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="anuradhapura">
+            <img class="thumb" src="assets/exhibit-anuradhapura.webp" alt="අනුරාධපුරය — Gallery 2 — sample photo">
+            <span class="tag">Gallery 2 • Anuradhapura</span><b>🏯 අනුරාධපුරය — Gallery 2</b>
+            <span class="desc">Gallery 2 එකේ අනුරාධපුර යුගයේ ගොවිතැන, වාරිමාර්ග, වෙළඳාම, භාෂාව සහ සාහිත්‍යය, බුද්ධාගම සහ හින්දු ආගම ගැන කියවෙනවා. ගල් සහ ලෝකඩ පිළිම මෙහි ප්‍රධාන ආකර්ෂණයයි.</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="polonnaruwa">
+            <img class="thumb" src="assets/exhibit-polonnaruwa.webp" alt="පොළොන්නරුව — Gallery 3 — sample photo">
+            <span class="tag">Gallery 3 • Polonnaruwa</span><b>🕉️ පොළොන්නරුව — Gallery 3</b>
+            <span class="desc">Gallery 3 එක පොළොන්නරු යුගය ගැන. මෙහි ශිව නටරාජා සහ පාර්වතී දේවියගේ ලෝකඩ පිළිම තියෙනවා — ඒ කාලේ හින්දු සහ බෞද්ධ සංස්කෘති දෙක එකට මිශ්‍ර වුණු හැටි පේනවා.</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="transitional">
+            <img class="thumb" src="assets/exhibit-transitional.webp" alt="සංක්‍රාන්ති යුගය — Transitional Gallery — sample photo">
+            <span class="tag">Transitional Period Gallery</span><b>📜 සංක්‍රාන්ති යුගය — Transitional Gallery</b>
+            <span class="desc">Transitional Gallery එකේ දඹදෙණිය, ගම්පොළ, යාපහුව, කුරුණෑගල, රයිගම, සීතාවක සහ කෝට්ටේ යුගවල සාක්ෂි තියෙනවා. විශේෂ දේවල් දෙකක්: 13 වෙනි සියවසේ පැරණිම පාලි පුස්කොළ අත්පිටපත, සහ 1911 හමු වුණු 15 වෙනි සියවසේ ගාල්ල ත්‍රිභාෂා පුවරුව (Zheng He).</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="kandy">
+            <img class="thumb" src="assets/exhibit-kandy.webp" alt="මහනුවර යුගය — Gallery 5 — sample photo">
+            <span class="tag">Gallery 5 • Kandy</span><b>👑 මහනුවර යුගය — Gallery 5</b>
+            <span class="desc">Gallery 5 එකේ මහනුවර යුගයේ රාජකීය සිංහාසනය, ඔටුන්න, රාජකීය ජැකට්ටුව සහ ඔරලෝසු ඇතුළු, අන්තිම උඩරට රාජධානියේ කලා සහ අත්කම් තියෙනවා.</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="stone">
+            <img class="thumb" src="assets/exhibit-stone.webp" alt="ගල් පුරාවස්තු — Gallery 6 — sample photo">
+            <span class="tag">Gallery 6 • Stone Antiquities</span><b>🗿 ගල් පුරාවස්තු — Gallery 6</b>
+            <span class="desc">Gallery 6 එකේ අනුරාධපුරයේ ඉඳලා මහනුවර වෙනකම් ගල් පුරාවස්තු වර්ග 3කින් තියෙනවා: හින්දු පිළිම, බෞද්ධ පිළිම සහ ශිලා ලේඛන. සඳකඩපහණ, මුරගල්, දොරටු සහ ගනේෂ, විෂ්ණු පිළිම මෙහි තියෙනවා.</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="tholuwila">
+            <img class="thumb" src="assets/exhibit-tholuwila.webp" alt="තොලුවිල බුදු පිළිමය — Lobby — sample photo">
+            <span class="tag">Lobby • Tholuwila Buddha</span><b>🧘 තොලුවිල බුදු පිළිමය — Lobby</b>
+            <span class="desc">කෞතුකාගාරයේ ප්‍රධාන lobby එකේ තියෙන තොලුවිල බුදු පිළිමය හුණුගලින් හදපු, සමාධි ඉරියව්වේ විශිෂ්ට නිර්මාණයක්. එය 9 වෙනි සියවසට (ක්‍රි.ව. 800 විතර) අයිති වන අතර අනුරාධපුර තොලුවිලින් හමු වුණා.</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="arts">
+            <img class="thumb" src="assets/exhibit-arts.webp" alt="කලා සහ අත්කම් — උඩ මහල — sample photo">
+            <span class="tag">Upper Floor • Arts & Crafts</span><b>🎭 කලා සහ අත්කම් — උඩ මහල</b>
+            <span class="desc">උඩ මහලේ කලා සහ අත්කම් ගැලරියේ ආචාර සහ යක්ෂ වෙස් මුහුණු, සාම්ප්‍රදායික ඇඳුම්, ලාකර් වැඩ සහ සංගීත භාණ්ඩ තියෙනවා.</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="coins">
+            <img class="thumb" src="assets/exhibit-coins.webp" alt="කාසි සහ මුදල් — උඩ මහල — sample photo">
+            <span class="tag">Upper Floor • Coins & Currency</span><b>🪙 කාසි සහ මුදල් — උඩ මහල</b>
+            <span class="desc">උඩ මහලේ කාසි සහ මුදල් ගැලරියේ යුග ගණනාවක කාසි එකතුව තියෙනවා. කාසිවල සලකුණු වලින් ඒ කාලේ වෙළඳාම සහ රාජ්‍ය ගැන දැනගන්න පුළුවන්.</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="arms">
+            <img class="thumb" src="assets/exhibit-artefacts.webp" alt="ආයුධ — උඩ මහල — sample photo">
+            <span class="tag">Upper Floor • Arms & Armaments</span><b>⚔️ ආයුධ — උඩ මහල</b>
+            <span class="desc">උඩ මහලේ ආයුධ ගැලරියේ අලංකාර උඩරට ආයුධ ඇතුළු ආයුධ එකතුව තියෙනවා.</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="banners">
+            <img class="thumb" src="assets/exhibit-photos.webp" alt="ධජ සහ පතාක — උඩ මහල — sample photo">
+            <span class="tag">Upper Floor • Standards & Banners</span><b>🚩 ධජ සහ පතාක — උඩ මහල</b>
+            <span class="desc">උඩ මහලේ ධජ සහ පතාක ගැලරියේ රාජකීය ධජ සහ උත්සව පතාක තියෙනවා.</span>
+            <span class="need"><i>✅ Sample Photo</i><i>✅ Sample Video Clip</i><i>🔄 Staff: ඇත්ත photo/video එකෙන් මාරු කරන්න</i></span>
+          </button>
+<button type="button" class="exhibit" data-key="custom">
+            <span class="tag">Staff • New Exhibit</span><b>➕ අලුත් ප්‍රදර්ශනයක් එකතු කරන්න</b>
+            <span class="desc">කාර්ය මණ්ඩලයට: අලුත් අයිතමයකට නම සහ ඉතිහාසය type කරලා ඔයාගේම photo + video එකතු කරන්න.</span>
+            <span class="need"><i>✍️ නම + ඉතිහාසය</i><i>📷🎬 Photo + Video</i></span>
+          </button>
+</div>
+
+        <div class="field">
+          <label for="exhibitName">ප්‍රදර්ශනයේ නම (Exhibit Name)</label>
+          <input id="exhibitName" type="text" placeholder="උදා: පැරණි ප්‍රධාන ශාලාව / ගල් කෙටුම">
+        </div>
+        <div class="field">
+          <label for="exhibitHistory">ඉතිහාසය / විස්තරය (History) — AR එකේදී පෙන්වනවා</label>
+          <textarea id="exhibitHistory" placeholder="මේ අයිතමයේ / ව්‍යුහයේ ඉතිහාසය කෙටියෙන් ලියන්න. Video එක play වෙන වෙලාවේ මේ විස්තරයත් පහළින් පෙන්වනවා."></textarea>
+        </div>
+      </section>
+
+      <!-- PHOTO -->
+      <section class="panel">
+        <div class="step-head"><div class="num">2</div><div><h2>ඒ ප්‍රදර්ශනයේ Photo එක දාන්න</h2><p class="sub">නරඹන්නා camera එකෙන් පෙන්විය යුතු photo එක — ප්‍රදර්ශන පුවරුවේ / බිත්තියේ තියෙන photo එක, print කළ photo එක, හෝ අයිතමයේ photo එක.</p></div></div>
+        <label class="drop" id="dropPhoto">
+          <svg fill="none" viewBox="0 0 24 24" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          <strong>Photo එක Tap කරලා තෝරන්න / මෙතනට දාන්න</strong>
+          <small>JPG, PNG, WEBP — කෞතුකාගාරයේ photo එකක් හෝ ඔයා ගත්තු photo එකක්</small>
+          <input type="file" id="photoInput" accept="image/*">
+        </label>
+        <div class="preview" id="photoPreviewWrap"><img id="photoPreview" alt="තෝරාගත් ප්‍රදර්ශන photo එක"><div class="filemeta"><b id="photoName"></b><button class="textbtn" id="removePhoto" type="button">අයින් කරන්න</button></div></div>
+      </section>
+
+      <!-- VIDEO -->
+      <section class="panel">
+        <div class="step-head"><div class="num">3</div><div><h2>History Video එක දාන්න</h2><p class="sub">Photo එක අඳුනාගත්තම play වෙන video එක — ඒ ව්‍යුහයේ / අයිතමයේ ඉතිහාසය කියන video එක.</p></div></div>
+        <label class="drop" id="dropVideo">
+          <svg fill="none" viewBox="0 0 24 24" stroke-width="1.7"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3"/></svg>
+          <strong>Video එක Tap කරලා තෝරන්න / මෙතනට දාන්න</strong>
+          <small>MP4, WEBM, MOV — ඔයාගේම history video එකක්</small>
+          <input type="file" id="videoInput" accept="video/*">
+        </label>
+        <div class="preview" id="videoPreviewWrap"><video id="videoPreview" controls playsinline muted></video><div class="filemeta"><b id="videoName"></b><button class="textbtn" id="removeVideo" type="button">අයින් කරන්න</button></div></div>
+        <div class="video-lang-bar" style="margin-top:12px">
+          <b id="videoUploadLangTitle">🎬 Video භාෂා 3 — සිංහල / English / தமிழ்</b>
+          <p id="videoUploadLangDesc">මුලින්ම පහළින් (හෝ Stage එකෙන්) භාෂාව තෝරන්න, ඊට පස්සේ මෙතනින් video එක දාන්න — ඒ video එක ඒ භාෂා version එක විදියට සටහන් වෙනවා. භාෂා 3ටම වෙන වෙනම video දාන්න පුළුවන්. එකක් විතරක් දැම්මොත්, අනිත් භාෂාවලට ආදර්ශ video එකේ දර්ශන උඩින් ඒ භාෂාවෙන් කතාව (narration) සහ උපසිරැසි play වෙනවා.</p>
+          <div class="vlang-status" id="vLangStatus"><i data-vstat="si">සිංහල —</i><i data-vstat="en">English —</i><i data-vstat="ta">தமிழ் —</i></div>
+        </div>
+        <p class="note">කාණ්ඩ හතරටම ආදර්ශ photo එකකුයි තත්පර 10ක history video එකකුයි ලෑස්ති කරලා තියෙනවා — app එක open කළ ගමන්ම AR එක වැඩ කරනවා. Step 2 / 3 වලින් ඔයාගේම photo එකක් / video එකක් දැම්මොත්, ආදර්ශය වෙනුවට ඒක පාවිච්චි වෙනවා. ඔයා දාන files කොහෙවත් upload වෙන්නේ නෑ, මේ page එක ඇතුළෙම විතරයි.</p>
+      </section>
+    </div>
+
+    <!-- STAGE -->
+    <section class="stage-panel">
+      <div class="stage" id="stage">
+        <video id="camFeed" autoplay playsinline muted></video>
+        <img id="demoPhoto" alt="Preview එකේ ප්‍රදර්ශන photo එක">
+        <div class="viewfinder" id="viewfinder"><span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span><div class="scanline"></div></div>
+        <div class="statusbar"><span class="chip" id="statusChip">● VISITOR MODE — READY</span><span class="chip live" id="arChip" style="display:none">AR • HISTORY PLAYING</span></div>
+        <div id="arOverlay"><div class="ar-frame" id="arFrame"><div class="ar-video-wrap"><video id="arVideo" loop playsinline controls preload="auto"></video><span class="ar-tag" id="arTag">🎬 HISTORY • සිංහල</span><button type="button" class="ar-play-btn" id="arPlayBtn" aria-label="Video එක play කරන්න">▶</button><div class="ar-caption" id="arCaption" style="display:none"></div></div><div class="ar-lang-row" id="arLangRow"><div class="ar-lang-head"><span>🌐 භාෂාව තෝරන්න — Language / மொழி</span><span class="ar-drag-hint">⠿ අල්ලලා ගන්න</span></div><div class="ar-lang-btns"><button type="button" data-vlang="si" class="active">සිංහල</button><button type="button" data-vlang="en">English</button><button type="button" data-vlang="ta">தமிழ்</button></div></div></div></div>
+        <div class="stage-empty" id="stageEmpty">
+          <div class="big"><svg width="30" height="30" fill="none" stroke="#e9c46a" viewBox="0 0 24 24" stroke-width="1.7"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg></div>
+          <h3>📷 Camera එක</h3>
+          <p>යට තියෙන ලොකු කොළ button එක ඔබන්න. Photo එක පෙන්වන්න — video එක ඉබේම play වෙනවා!</p>
+        </div>
+      </div>
+
+      <div class="progress" id="progressWrap"><i id="progressBar"></i></div>
+      <div class="log" id="logBox">👋 <b>ආයුබෝවන්!</b> උඩින් photo එකක් තෝරලා, යට කොළ button එක ඔබන්න — එච්චරයි!</div>
+
+      <div class="controls visitor-only">
+        <button class="btn primary" id="btnQuick" type="button" style="font-size:19px;min-height:68px">📷 Camera එක දාලා ▶️ Video එක බලන්න</button>
+      </div>
+      <div class="controls">
+        <button class="btn dark" id="btnCamera" type="button">📷 Camera එක Open කරන්න</button>
+        <button class="btn staff-only" id="btnFlip" type="button" style="display:none">🔄 Camera මාරු කරන්න</button>
+        <button class="btn primary" id="btnDetect" type="button" disabled>✨ Photo එක අඳුනාගෙන History Play කරන්න</button>
+      </div>
+      <div class="controls">
+        <button class="btn" id="btnPreview" type="button">👁️ Camera නැතුව Preview බලන්න</button>
+        <button class="btn" id="btnPause" type="button" style="display:none">⏸️ Video එක නවත්තන්න</button>
+        <button class="btn staff-only" id="btnFull" type="button">⛶ Full Screen</button>
+      </div>
+      <div class="video-lang-bar" id="videoLangBar">
+        <b id="videoLangTitle">🌐 History Video භාෂාව තෝරන්න — Video Language / வீடியோ மொழி</b>
+        <p id="videoLangDesc">Play කරන්න කලින් හෝ play වෙන අතරෙදි භාෂාව මාරු කරන්න පුළුවන්. Video එක ඒ භාෂා version එකට මාරු වෙනවා, කතාව සහ උපසිරැසියත් ඒ භාෂාවෙන්ම එනවා.</p>
+        <div class="lang-switch" role="group" aria-label="Video language">
+          <button type="button" class="lang-btn active" data-vlang="si">සිංහල</button>
+          <button type="button" class="lang-btn" data-vlang="en">English</button>
+          <button type="button" class="lang-btn" data-vlang="ta">தமிழ்</button>
+        </div>
+        <div class="vlang-status"><i id="nowLangStat">දැන්: සිංහල version එක</i></div>
+      </div>
+      <div class="sliderrow staff-only"><label for="sizeRange">AR Video එකේ ලොකුකම</label><input type="range" id="sizeRange" min="35" max="92" value="62"><span id="sizeVal" style="font-weight:800;font-size:13px">62%</span></div>
+
+      <div class="kid-detail visitor-only" id="kidDetail">
+        <h3 id="kidTitle">🪨 ගල් යුගයේ අයිතම</h3>
+        <p id="kidDesc"></p>
+        <ul id="kidList"></ul>
+        <div class="fun" id="kidFun"></div>
+      </div>
+
+      <div class="info staff-only" id="infoCard">
+        <span class="tag" id="infoGallery">Exhibit Info • ප්‍රදර්ශන තොරතුරු</span>
+        <h3 id="infoTitle">තවම ප්‍රදර්ශනයක් තෝරලා නෑ</h3>
+        <p id="infoHistory">වම් පැත්තෙන් ප්‍රදර්ශන කාණ්ඩයක් තෝරන්න — පැරණි ව්‍යුහයක්, ගල් යුග අයිතමයක්, ඓතිහාසික ඡායාරූපයක් හෝ වෙනත් කෞතුක භාණ්ඩයක්. එහි නම සහ ඉතිහාසය මෙතන පෙන්වනවා, AR video එක play වෙන වෙලාවේ නරඹන්නාට කියවන්න.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- AI GUIDE BOT — staff only -->
+  <section class="bot-panel staff-only" id="aiBot" aria-label="AI Guide Bot">
+    <div class="bot-top">
+      <div class="bot-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="13" r="1" fill="#fff"/><circle cx="15" cy="13" r="1" fill="#fff"/><path d="M9.5 16.5h5M2 13v3M22 13v3"/></svg></div>
+      <div>
+        <h2 id="botTitle">AI Guide Bot — ඔයා කියන විදියට වැඩ කරන සහායකයා</h2>
+        <p id="botDesc">මේ bot එක visitor කෙනෙක්ට වගේම ඔයාටත් උදව් කරනවා. සිංහල, English හෝ தமிழ் — කැමති භාෂාවෙන් command එකක් දෙන්න. Bot එක ඒ අනුව exhibit එක තෝරනවා, camera එක open කරනවා, history එක කියනවා, video එක play කරනවා.</p>
+        <span class="bot-status"><i></i> <span id="botStatusText">BOT READY — අණක් එනතුරු බලා සිටිනවා</span></span>
+      </div>
+    </div>
+    <div class="bot-lang-row">
+      <span id="botLangLabel">🌐 Bot භාෂාව / Language / மொழி:</span>
+      <div class="lang-switch" role="group" aria-label="Bot language">
+        <button type="button" class="lang-btn small active" data-blang="si">සිංහල</button>
+        <button type="button" class="lang-btn small" data-blang="en">English</button>
+        <button type="button" class="lang-btn small" data-blang="ta">தமிழ்</button>
+      </div>
+    </div>
+    <div class="bot-quick" id="botQuick">
+      <button type="button" class="qchip" data-cmd="ගල් යුගයේ exhibit එකෙන් පටන් ගන්න">🪨 ගල් යුගයෙන් පටන් ගන්න</button>
+      <button type="button" class="qchip" data-cmd="Camera එක open කරන්න">📷 Camera එක open කරන්න</button>
+      <button type="button" class="qchip" data-cmd="History video එක play කරන්න">▶️ History play කරන්න</button>
+      <button type="button" class="qchip" data-cmd="ඊළඟ exhibit එකට යන්න">⏭️ ඊළඟ exhibit එක</button>
+      <button type="button" class="qchip" data-cmd="AR එක වැඩ කරන්නේ කොහොමද කියන්න">❓ AR එක කොහොමද වැඩ කරන්නේ?</button>
+      <button type="button" class="qchip" data-cmd="මේ exhibit එක ගැන කියන්න">🏛️ මේ exhibit එක ගැන කියන්න</button>
+    </div>
+    <div class="bot-chat" id="botChat" aria-live="polite"></div>
+    <div class="typing" id="botTyping">Bot එක හිතනවා…</div>
+    <form class="bot-controls" id="botForm">
+      <input id="botInput" type="text" placeholder="Bot එකට කියන්න… උදා: ගල් යුගය පෙන්වන්න / camera open කරන්න" autocomplete="off">
+      <button class="btn primary" type="submit" id="botSend" style="flex:0 0 auto">යවන්න ➤</button>
+      <button class="btn" type="button" id="botMic" title="Voice command">🎤 Voice</button>
+    </form>
+    <div class="bot-toggles">
+      <button type="button" class="toggle-btn on" id="botSpeakToggle">🔊 Bot එක කතා කරනවා: ON</button>
+      <button type="button" class="toggle-btn" id="botAutoPlayToggle">▶️ අණ දුන්නම auto-play: OFF</button>
+      <button type="button" class="toggle-btn" id="botClear">🗑️ Chat එක clear කරන්න</button>
+    </div>
+    <p class="bot-note" id="botNote">Bot එක මේ page එක ඇතුළේ විතරයි වැඩ කරන්නේ — ඔයා දෙන අණ අනුව මේ AR app එකේ controls (exhibit තෝරන එක, camera, preview, history play) ක්‍රියාත්මක කරනවා. භාෂා 3න්ම (සිංහල / English / தமிழ்) අණ දෙන්න පුළුවන්. කතා කිරීම ඔබේ phone එකේ voice එක පාවිච්චි කරනවා.</p>
+  </section>
+
+  <section class="how staff-only">
+    <h2>නරඹන්නාට මේක වැඩ කරන්නේ කොහොමද? (Staff)</h2>
+    <p class="lead">කොළඹ ජාතික කෞතුකාගාරයට එන කෙනෙක්, ප්‍රදර්ශනයක් ළඟ තියෙන photo එකට තමන්ගේ phone එකේ මේ app එකෙන් camera එක අල්ලනවා. Photo එක අඳුනාගත් ගමන්, ඒ අයිතමයේ ඉතිහාසය කියන video එක photo එක උඩින්ම play වෙනවා — අතීතය ඇස් ඉදිරියේ ජීවමාන වෙනවා.</p>
+    <ol>
+      <li><b>Photo එකට camera එක අල්ලන්න</b> — ගැලරියේ photo එක frame එක ඇතුළට ගන්න.</li>
+      <li><b>Scan වෙනවා</b> — රන් පාට frame එක ඇතුළේ photo එක scan වෙලා අඳුනාගන්නවා.</li>
+      <li><b>History video එක play වෙනවා</b> — ඒ ව්‍යුහයේ / අයිතමයේ කතාව video එකෙන්, විස්තරය පහළ කාඩ් එකෙන්.</li>
+    </ol>
+    <div class="visitor">
+      <div class="vcard"><b>🏛️ පැරණි ව්‍යුහ — අයිතම 3</b>ගල් කැටයම් කුළුණ, ගල් දොරටුව, ගඩොල් ආරුක්කුව — අද තියෙන විදිය photo එකෙන්, හැදූ කාලයේ විදිය video එකෙන්.</div>
+      <div class="vcard"><b>🪨 ගල් යුගය — අයිතම 3</b>ගල් අත්-කොටුව, ගල් පිහි, කැපුම් මෙවලම් — ඒවා පාවිච්චි කළ මිනිසුන්ගේ ජීවිතය video එකෙන් ජීවමාන වෙනවා.</div>
+      <div class="vcard"><b>📸 ඡායාරූප — Photo 3</b>පැරණි නගරය, වරාය, පැරණි ගොඩනැගිලි — කළු-සුදු photo එකක් උඩින් ඒ කාලයේ දර්ශන play වෙනවා.</div>
+      <div class="vcard"><b>🏺 කෞතුක භාණ්ඩ — අයිතම 4</b>මැටි භාණ්ඩ, පිත්තල පහන්, වියූ කූඩ, නිර්මාණ ආකෘති — එදිනෙදා ජීවිතයේ අත්කම් ඔක්කොම එක photo එකේ.</div>
+      <div class="vcard"><b>🖼️ ඔක්කොම එක තැන</b>උඩ සියලුම Photos කොටසේ photo 4 ම ලොකුවට, විස්තරත් එක්ක — තෝරන්න කලින් ඔක්කොම බලන්න පුළුවන්.</div>
+      <div class="vcard"><b>🌐 භාෂා 3 ම</b>හැම විස්තරයක්ම සහ video කතාවම සිංහල / English / தமிழ் — play වෙන අතරෙදිත් මාරු කරන්න පුළුවන්.</div>
+    </div>
+    <p class="note">කාර්ය මණ්ඩල සටහන: උදාහරණ කාණ්ඩ හතරේ විස්තර සාමාන්‍ය මාර්ගෝපදේශ විතරයි. එකතු කරන නම, ඉතිහාසය, photo සහ video — කෞතුකාගාරයේ සත්‍ය වාර්තා අනුව ඔයා දාන දේ තමයි නරඹන්නාට පෙන්වන්නේ.</p>
+  </section>
+  </div><!-- /app-scroll -->
+  <nav class="app-tabbar" aria-label="App navigation">
+    <button type="button" class="tab-btn active" data-tab="home"><span class="tic">🏠</span>මුල් පිටුව</button>
+    <button type="button" class="tab-btn" data-tab="scan"><span class="tic">📷</span>AR Scan</button>
+    <button type="button" class="tab-btn tab-guide" data-tab="guide"><span class="tic">🤖</span>AI Guide</button>
+    <button type="button" class="tab-btn tab-info" data-tab="info"><span class="tic">ℹ️</span>විස්තර</button>
+  </nav>
+</div>
+
+<script>
+(function(){
+  var photoURL=null, videoURL=null, stream=null, facing='environment', detected=false, previewMode=false, currentKey=null, userPhoto=false, userVideo=false;
+  var $=function(id){return document.getElementById(id)};
+  var photoInput=$('photoInput'), videoInput=$('videoInput');
+  var camFeed=$('camFeed'), arVideo=$('arVideo'), arOverlay=$('arOverlay'), stage=$('stage');
+  var appLang='si';
+  var videoByLang={si:null,en:null,ta:null};
+  var userVideoByLang={si:false,en:false,ta:false};
+  var LANGNAME={si:'සිංහල',en:'English',ta:'தமிழ்'};
+  var SPEECHLANG={si:'si-LK',en:'en-US',ta:'ta-IN'};
+  var EXHIBITS={
+    stoneage:{gallery:'Gallery 1 • Pre & Protohistoric', title:'ගල් යුගය — Gallery 1', titleEn:'Gallery 1 — Stone Age (Pre & Protohistoric)', titleTa:'Gallery 1 — கற்காலம்', photo:'assets/exhibit-stoneage.webp', video:'assets/exhibit-stoneage.mp4?v=8', history:'කොළඹ ජාතික කෞතුකාගාරය 1877 ජනවාරි 1 විවෘත වුණා. Gallery 1 (Pre & Protohistoric) එකේ පාහියන්ලෙන, බටදොඹලෙන, බෙලිලෙන, බුන්දල, මිනිහන්ගල්කන්ද වගේ තැන්වලින් හමු වුණු ගල් සහ ඇට මෙවලම්, මැටි රූප, භාජන කැබලි සහ පොම්පරිප්පුව උර්න් භූමදාන තියෙනවා.', historyEn:'The Colombo National Museum opened on 1 January 1877. Gallery 1 (Pre and Protohistoric) holds stone and bone tools, terracotta figurines, pottery fragments and Pomparippuwa urn burials, with evidence from Pahiyanlena, Batadombalena, Belilena, Bundala and Minihangalkanda.', historyTa:'கொழும்பு தேசிய அருங்காட்சியகம் 1877 ஜனவரி 1 அன்று திறக்கப்பட்டது. Gallery 1 இல் பாஹியன்லென, படதொம்பலென, பெலிலென, புந்தல, மினிஹன்கல்கந்த ஆகிய இடங்களிலிருந்து கிடைத்த கல் மற்றும் எலும்புக் கருவிகள், சுடுமண் உருவங்கள், மட்பாண்டத் துண்டுகள் மற்றும் பொம்பரிப்புவ கலச அடக்கங்கள் உள்ளன.'},
+    anuradhapura:{gallery:'Gallery 2 • Anuradhapura', title:'අනුරාධපුරය — Gallery 2', titleEn:'Gallery 2 — Anuradhapura Period', titleTa:'Gallery 2 — அனுராதபுரம்', photo:'assets/exhibit-anuradhapura.webp', video:'assets/exhibit-anuradhapura.mp4', history:'Gallery 2 එකේ අනුරාධපුර යුගයේ ගොවිතැන, වාරිමාර්ග, වෙළඳාම, භාෂාව සහ සාහිත්‍යය, බුද්ධාගම සහ හින්දු ආගම ගැන කියවෙනවා. ගල් සහ ලෝකඩ පිළිම මෙහි ප්‍රධාන ආකර්ෂණයයි.', historyEn:'Gallery 2 covers the Anuradhapura period: agriculture, irrigation, trade, language and literature, Buddhism and Hinduism, with stone and bronze sculptures.', historyTa:'Gallery 2 அனுராதபுர காலத்தைக் காட்டுகிறது: விவசாயம், நீர்ப்பாசனம், வணிகம், மொழி மற்றும் இலக்கியம், பௌத்தம் மற்றும் இந்து மதம், கல் மற்றும் வெண்கலச் சிற்பங்களுடன்.'},
+    polonnaruwa:{gallery:'Gallery 3 • Polonnaruwa', title:'පොළොන්නරුව — Gallery 3', titleEn:'Gallery 3 — Polonnaruwa Period', titleTa:'Gallery 3 — பொலன்னறுவை', photo:'assets/exhibit-polonnaruwa.webp', video:'assets/exhibit-polonnaruwa.mp4', history:'Gallery 3 එක පොළොන්නරු යුගය ගැන. මෙහි ශිව නටරාජා සහ පාර්වතී දේවියගේ ලෝකඩ පිළිම තියෙනවා — ඒ කාලේ හින්දු සහ බෞද්ධ සංස්කෘති දෙක එකට මිශ්‍ර වුණු හැටි පේනවා.', historyEn:'Gallery 3 covers the Polonnaruwa period, with bronzes of Shiva as Nataraja and the goddess Parvati, showing the Hindu and Buddhist cultural exchange of that era.', historyTa:'Gallery 3 பொலன்னறுவை காலத்தைக் காட்டுகிறது. நடராஜராக சிவன் மற்றும் பார்வதி தேவியின் வெண்கலச் சிலைகள் இங்கே உள்ளன — அந்தக் கால இந்து மற்றும் பௌத்த கலாசாரப் பரிமாற்றத்தைக் காட்டுகின்றன.'},
+    transitional:{gallery:'Transitional Period Gallery', title:'සංක්‍රාන්ති යුගය — Transitional Gallery', titleEn:'Transitional Period Gallery', titleTa:'இடைக்கால Gallery', photo:'assets/exhibit-transitional.webp', video:'assets/exhibit-transitional.mp4', history:'Transitional Gallery එකේ දඹදෙණිය, ගම්පොළ, යාපහුව, කුරුණෑගල, රයිගම, සීතාවක සහ කෝට්ටේ යුගවල සාක්ෂි තියෙනවා. විශේෂ දේවල් දෙකක්: 13 වෙනි සියවසේ පැරණිම පාලි පුස්කොළ අත්පිටපත, සහ 1911 හමු වුණු 15 වෙනි සියවසේ ගාල්ල ත්‍රිභාෂා පුවරුව (Zheng He).', historyEn:'The Transitional Gallery holds evidence from Dambadeniya, Gampola, Yapahuwa, Kurunegala, Raigama, Seethawaka and Kotte, including the oldest Pali palm-leaf manuscript (13th century) and the Trilingual Inscription from Galle (15th century, found in 1911).', historyTa:'இடைக்கால Gallery இல் தம்பதெனிய, கம்பளை, யாப்பகூவ, குருநாகல், ரைகம, சீதாவாக்கை மற்றும் கோட்டே காலச் சான்றுகள் உள்ளன. சிறப்பு: 13ஆம் நூற்றாண்டு பழமையான பாலி ஓலைச்சுவடி மற்றும் காலியில் கிடைத்த 15ஆம் நூற்றாண்டு மும்மொழிக் கல்வெட்டு (1911 இல் கண்டுபிடிக்கப்பட்டது).'},
+    kandy:{gallery:'Gallery 5 • Kandy', title:'මහනුවර යුගය — Gallery 5', titleEn:'Gallery 5 — Kandy Period', titleTa:'Gallery 5 — கண்டி காலம்', photo:'assets/exhibit-kandy.webp', video:'assets/exhibit-kandy.mp4', history:'Gallery 5 එකේ මහනුවර යුගයේ රාජකීය සිංහාසනය, ඔටුන්න, රාජකීය ජැකට්ටුව සහ ඔරලෝසු ඇතුළු, අන්තිම උඩරට රාජධානියේ කලා සහ අත්කම් තියෙනවා.', historyEn:'Gallery 5 holds the arts and crafts of the last Kandyan kingdom, including the Royal Seat or Throne, the Royal Crown, the royal jacket and watches.', historyTa:'Gallery 5 இல் கடைசி கண்டி இராச்சியத்தின் கலை மற்றும் கைவினைப் பொருட்கள் உள்ளன: அரச சிம்மாசனம், அரச கிரீடம், அரச மேலங்கி மற்றும் கடிகாரங்கள்.'},
+    stone:{gallery:'Gallery 6 • Stone Antiquities', title:'ගල් පුරාවස්තු — Gallery 6', titleEn:'Gallery 6 — Stone Antiquities', titleTa:'Gallery 6 — கல் தொல்பொருட்கள்', photo:'assets/exhibit-stone.webp', video:'assets/exhibit-stone.mp4', history:'Gallery 6 එකේ අනුරාධපුරයේ ඉඳලා මහනුවර වෙනකම් ගල් පුරාවස්තු වර්ග 3කින් තියෙනවා: හින්දු පිළිම, බෞද්ධ පිළිම සහ ශිලා ලේඛන. සඳකඩපහණ, මුරගල්, දොරටු සහ ගනේෂ, විෂ්ණු පිළිම මෙහි තියෙනවා.', historyEn:'Gallery 6 displays stone antiquities from Anuradhapura to Kandy in three groups: Hindu sculptures, Buddhist sculptures and inscriptions, including moonstones, guard stones, shrine doorways and statues of Ganesha and Vishnu.', historyTa:'Gallery 6 இல் அனுராதபுரம் முதல் கண்டி வரையிலான கல் தொல்பொருட்கள் மூன்று பிரிவுகளில் உள்ளன: இந்து சிற்பங்கள், பௌத்த சிற்பங்கள் மற்றும் கல்வெட்டுகள். நிலவுக்கற்கள், காவல் கற்கள் மற்றும் கணேச, விஷ்ணு சிலைகள் இங்கே உள்ளன.'},
+    tholuwila:{gallery:'Lobby • Tholuwila Buddha', title:'තොලුවිල බුදු පිළිමය — Lobby', titleEn:'Tholuwila Buddha Statue — Main Lobby', titleTa:'தொலுவில புத்தர் சிலை — Lobby', photo:'assets/exhibit-tholuwila.webp', video:'assets/exhibit-tholuwila.mp4', history:'කෞතුකාගාරයේ ප්‍රධාන lobby එකේ තියෙන තොලුවිල බුදු පිළිමය හුණුගලින් හදපු, සමාධි ඉරියව්වේ විශිෂ්ට නිර්මාණයක්. එය 9 වෙනි සියවසට (ක්‍රි.ව. 800 විතර) අයිති වන අතර අනුරාධපුර තොලුවිලින් හමු වුණා.', historyEn:'In the main lobby stands the Tholuwila Buddha Statue, a magnificent limestone seated Buddha in the Samadhi pose. It dates to the 9th century (about 800 AD) and was found at Tholuwila, Anuradhapura.', historyTa:'பிரதான lobby இல் தொலுவில புத்தர் சிலை உள்ளது — சமாதி நிலையில் அமர்ந்த சுண்ணாம்புக் கல் புத்தர். இது 9ஆம் நூற்றாண்டைச் (சுமார் கி.பி. 800) சேர்ந்தது, அனுராதபுரம் தொலுவிலவில் கண்டுபிடிக்கப்பட்டது.'},
+    arts:{gallery:'Upper Floor • Arts & Crafts', title:'කලා සහ අත්කම් — උඩ මහල', titleEn:'Upper Floor — Arts & Crafts', titleTa:'மேல் மாடி — கலை & கைவினை', photo:'assets/exhibit-arts.webp', video:'assets/exhibit-arts.mp4', history:'උඩ මහලේ කලා සහ අත්කම් ගැලරියේ ආචාර සහ යක්ෂ වෙස් මුහුණු, සාම්ප්‍රදායික ඇඳුම්, ලාකර් වැඩ සහ සංගීත භාණ්ඩ තියෙනවා.', historyEn:'The upper-floor arts and crafts galleries hold ritual and demon masks, traditional costumes, lacquerware and musical instruments.', historyTa:'மேல் மாடி கலை மற்றும் கைவினைக் காட்சியகத்தில் சடங்கு மற்றும் பேய் முகமூடிகள், பாரம்பரிய உடைகள், அரக்கு வேலைப்பாடுகள் மற்றும் இசைக்கருவிகள் உள்ளன.'},
+    coins:{gallery:'Upper Floor • Coins & Currency', title:'කාසි සහ මුදල් — උඩ මහල', titleEn:'Upper Floor — Coins & Currency', titleTa:'மேல் மாடி — நாணயங்கள்', photo:'assets/exhibit-coins.webp', video:'assets/exhibit-coins.mp4', history:'උඩ මහලේ කාසි සහ මුදල් ගැලරියේ යුග ගණනාවක කාසි එකතුව තියෙනවා. කාසිවල සලකුණු වලින් ඒ කාලේ වෙළඳාම සහ රාජ්‍ය ගැන දැනගන්න පුළුවන්.', historyEn:'The upper-floor coins and currency gallery holds coin collections from many periods. The marks on coins tell us about trade and kingdoms of their time.', historyTa:'மேல் மாடி நாணயக் காட்சியகத்தில் பல காலங்களின் நாணயத் தொகுப்புகள் உள்ளன. நாணயங்களின் குறிகள் அந்தக் கால வணிகம் மற்றும் இராச்சியங்களைப் பற்றிச் சொல்கின்றன.'},
+    arms:{gallery:'Upper Floor • Arms & Armaments', title:'ආයුධ — උඩ මහල', titleEn:'Upper Floor — Arms & Armaments', titleTa:'மேல் மாடி — ஆயுதங்கள்', photo:'assets/exhibit-artefacts.webp', video:'assets/exhibit-arms.mp4', history:'උඩ මහලේ ආයුධ ගැලරියේ අලංකාර උඩරට ආයුධ ඇතුළු ආයුධ එකතුව තියෙනවා.', historyEn:'The upper-floor arms gallery holds a collection of weapons, including ornate Kandyan weapons.', historyTa:'மேல் மாடி ஆயுதக் காட்சியகத்தில் அலங்கார கண்டி ஆயுதங்கள் உள்ளிட்ட ஆயுதத் தொகுப்பு உள்ளது.'},
+    banners:{gallery:'Upper Floor • Standards & Banners', title:'ධජ සහ පතාක — උඩ මහල', titleEn:'Upper Floor — Standards & Banners', titleTa:'மேல் மாடி — கொடிகள்', photo:'assets/exhibit-photos.webp', video:'assets/exhibit-banners.mp4', history:'උඩ මහලේ ධජ සහ පතාක ගැලරියේ රාජකීය ධජ සහ උත්සව පතාක තියෙනවා.', historyEn:'The upper-floor standards and banners gallery holds royal standards and ceremonial banners.', historyTa:'மேல் மாடி கொடிக் காட்சியகத்தில் அரச தரநிலைக் கொடிகள் மற்றும் சடங்குக் கொடிகள் உள்ளன.'},
+    custom:{gallery:'New Exhibit', title:'අලුත් ප්‍රදර්ශනය', titleEn:'New Exhibit', titleTa:'புதிய காட்சிப் பொருள்', history:'පහළ නම සහ ඉතිහාසය type කරන්න — එය මෙතන පෙන්වනවා.', historyEn:'Type the name and history below — it will be shown here.', historyTa:'கீழே பெயரையும் வரலாற்றையும் தட்டச்சு செய்யவும் — அது இங்கே காட்டப்படும்.'}
+  };
+  function exTitle(ex){ if(!ex) return ''; return appLang==='en'?ex.titleEn:appLang==='ta'?ex.titleTa:ex.title; }
+  function exHistory(ex){ if(!ex) return ''; var custom=$('exhibitHistory')?$('exhibitHistory').value.trim():''; if(custom && currentKey==='custom') return custom; return appLang==='en'?ex.historyEn:appLang==='ta'?ex.historyTa:ex.history; }
+  var L={
+    si:{botTitle:'AI Guide Bot — ඔයා කියන විදියට වැඩ කරන සහායකයා',botDesc:'සිංහල, English හෝ தமிழ் — කැමති භාෂාවෙන් command එකක් දෙන්න. Bot එක exhibit එක තෝරනවා, camera එක open කරනවා, history එක කියනවා, video එක play කරනවා.',status:'BOT READY — අණක් එනතුරු බලා සිටිනවා',placeholder:'Bot එකට කියන්න… උදා: ගල් යුගය පෙන්වන්න / camera open කරන්න',send:'යවන්න ➤',speakOn:'🔊 Bot එක කතා කරනවා: ON',speakOff:'🔇 Bot එක කතා කරනවා: OFF',autoOn:'▶️ අණ දුන්නම auto-play: ON',autoOff:'▶️ අණ දුන්නම auto-play: OFF',clear:'🗑️ Chat එක clear කරන්න',thinking:'Bot එක හිතනවා…',greet:'ආයුබෝවන්! මම Colombo National Museum එකේ AI Guide Bot. මට සිංහල, English, தமிழ் තුනෙන්ම කතා කරන්න පුළුවන්.\n\nමට මෙහෙම කියන්න පුළුවන්:\n• "ගල් යුගයෙන් පටන් ගන්න"\n• "Camera එක open කරන්න"\n• "History video එක play කරන්න"\n• "ඊළඟ exhibit එක"\n• "English වලින් කියන්න" / "தமிழில் சொல்லுங்கள்"\n\nVideo එක play වෙනකොට ඔයා තෝරන භාෂාවෙන්ම කතාව ඇහෙනවා.',how:'AR එක වැඩ කරන්නේ මෙහෙමයි:\n1) Exhibit එකක් තෝරන්න\n2) එහි photo එකට camera එක අල්ලන්න (හෝ Preview බලන්න)\n3) History Play ඔබන්න — photo එක scan වෙලා video එක උඩින් play වෙනවා\n4) Video භාෂාව සිංහල / English / தமிழ் වලින් ඕන වෙලාවක මාරු කරන්න පුළුවන්.',aboutPrefix:'මේ exhibit එක ගැන:',camOpen:'හරි, camera එක open කරනවා. Photo එක frame එක ඇතුළට ගන්න.',playMsg:'හරි, history video එක play කරනවා — භාෂාව: ',nextMsg:'හරි, ඊළඟ exhibit එකට යනවා:',langChanged:'හරි! දැන් මම සිංහලෙන් කතා කරනවා. Video එකෙත් භාෂාව සිංහලට මාරු වුණා.',unknown:'මට ඒක හරියටම තේරුණේ නෑ. මෙහෙම try කරන්න: "ගල් යුගය", "camera open කරන්න", "history play කරන්න", "ඊළඟ exhibit එක", "AR එක කොහොමද?"',videoLangTitle:'🌐 History Video භාෂාව තෝරන්න',videoLangDesc:'Play කරන්න කලින් හෝ play වෙන අතරෙදි භාෂාව මාරු කරන්න පුළුවන්. Video එක ඒ භාෂා version එකට මාරු වෙනවා, කතාව සහ උපසිරැසියත් ඒ භාෂාවෙන්ම එනවා.',nowLang:'දැන්: සිංහල version එක',chips:['🪨 ගල් යුගයෙන් පටන් ගන්න','📷 Camera එක open කරන්න','▶️ History play කරන්න','⏭️ ඊළඟ exhibit එක','❓ AR එක කොහොමද වැඩ කරන්නේ?','🏛️ මේ exhibit එක ගැන කියන්න'],cmds:['ගල් යුගයේ exhibit එකෙන් පටන් ගන්න','Camera එක open කරන්න','History video එක play කරන්න','ඊළඟ exhibit එකට යන්න','AR එක වැඩ කරන්නේ කොහොමද කියන්න','මේ exhibit එක ගැන කියන්න']},
+    en:{botTitle:'AI Guide Bot — Your assistant that works as you say',botDesc:'Give a command in Sinhala, English or Tamil. The bot will select an exhibit, open the camera, tell the history and play the video for you.',status:'BOT READY — Waiting for your command',placeholder:'Tell the bot… e.g. Show the Stone Age / Open the camera',send:'Send ➤',speakOn:'🔊 Bot voice: ON',speakOff:'🔇 Bot voice: OFF',autoOn:'▶️ Auto-play on command: ON',autoOff:'▶️ Auto-play on command: OFF',clear:'🗑️ Clear chat',thinking:'Bot is thinking…',greet:'Hello! I am the AI Guide Bot of Colombo National Museum. I can speak Sinhala, English and Tamil.\n\nYou can tell me things like:\n• "Start with the Stone Age"\n• "Open the camera"\n• "Play the history video"\n• "Next exhibit"\n• "සිංහලෙන් කියන්න" / "தமிழில் சொல்லுங்கள்"\n\nWhen the video plays, you will hear the narration in the language you choose.',how:'Here is how AR works:\n1) Choose an exhibit\n2) Point the camera at its photo (or use Preview)\n3) Press History Play — the photo is scanned and the video plays over it\n4) Switch the video language between Sinhala / English / Tamil at any time.',aboutPrefix:'About this exhibit:',camOpen:'Okay, opening the camera. Bring the photo inside the frame.',playMsg:'Okay, playing the history video — Language: ',nextMsg:'Okay, moving to the next exhibit:',langChanged:'Done! Now I will speak in English. The video language has also switched to English.',unknown:'I did not quite understand that. Try: "Stone Age", "Open camera", "Play history", "Next exhibit", or "How does AR work?"',videoLangTitle:'🌐 Choose the History Video language',videoLangDesc:'You can switch language before or while the video plays. The video switches to that language version, with narration and captions in the same language.',nowLang:'Now: English version',chips:['🪨 Start with Stone Age','📷 Open the camera','▶️ Play history','⏭️ Next exhibit','❓ How does AR work?','🏛️ Tell me about this exhibit'],cmds:['Start with the Stone Age exhibit','Open the camera','Play the history video','Go to the next exhibit','How does AR work?','Tell me about this exhibit']},
+    ta:{botTitle:'AI Guide Bot — நீங்கள் சொல்வது போல் செயல்படும் உதவியாளர்',botDesc:'சிங்களம், English அல்லது தமிழில் கட்டளை கொடுங்கள். Bot காட்சிப் பொருளைத் தேர்ந்தெடுக்கும், கேமராவைத் திறக்கும், வரலாற்றைச் சொல்லும், வீடியோவை இயக்கும்.',status:'BOT READY — உங்கள் கட்டளைக்காகக் காத்திருக்கிறது',placeholder:'Bot இடம் சொல்லுங்கள்… உதா: கற்காலத்தைக் காட்டுங்கள் / கேமராவைத் திறக்கவும்',send:'அனுப்பு ➤',speakOn:'🔊 Bot குரல்: ON',speakOff:'🔇 Bot குரல்: OFF',autoOn:'▶️ கட்டளையில் auto-play: ON',autoOff:'▶️ கட்டளையில் auto-play: OFF',clear:'🗑️ Chat ஐ அழிக்கவும்',thinking:'Bot யோசிக்கிறது…',greet:'வணக்கம்! நான் கல்முனை தேசிய அருங்காட்சியகத்தின் AI Guide Bot. எனக்கு சிங்களம், English மற்றும் தமிழ் மூன்றிலும் பேச முடியும்.\n\nஎன்னிடம் இப்படிச் சொல்லலாம்:\n• "கற்காலத்தில் இருந்து தொடங்குங்கள்"\n• "கேமராவைத் திறக்கவும்"\n• "வரலாற்று வீடியோவை இயக்கவும்"\n• "அடுத்த காட்சிப் பொருள்"\n• "සිංහලෙන් කියන්න" / "Tell me in English"\n\nவீடியோ இயங்கும்போது நீங்கள் தேர்ந்த மொழியில் விவரணை கேட்கும்.',how:'AR இப்படித்தான் செயல்படுகிறது:\n1) ஒரு காட்சிப் பொருளைத் தேர்ந்தெடுக்கவும்\n2) அதன் புகைப்படத்தில் கேமராவைக் காட்டவும் (அல்லது Preview பயன்படுத்தவும்)\n3) History Play ஐ அழுத்தவும் — புகைப்படம் scan ஆகி வீடியோ அதன் மேல் இயங்கும்\n4) வீடியோ மொழியை சிங்களம் / English / தமிழ் இடையே எப்போதும் மாற்றலாம்.',aboutPrefix:'இந்தக் காட்சிப் பொருள் பற்றி:',camOpen:'சரி, கேமராவைத் திறக்கிறேன். புகைப்படத்தை frame க்குள் கொண்டு வாருங்கள்.',playMsg:'சரி, வரலாற்று வீடியோவை இயக்குகிறேன் — மொழி: ',nextMsg:'சரி, அடுத்த காட்சிப் பொருளுக்குச் செல்கிறேன்:',langChanged:'சரி! இனி நான் தமிழில் பேசுவேன். வீடியோ மொழியும் தமிழுக்கு மாறிவிட்டது.',unknown:'எனக்கு அது சரியாகப் புரியவில்லை. இப்படி முயற்சிக்கவும்: "கற்காலம்", "கேமராவைத் திற", "வரலாற்றை இயக்கு", "அடுத்த காட்சி", "AR எப்படி வேலை செய்கிறது?"',videoLangTitle:'🌐 வரலாற்று வீடியோ மொழியைத் தேர்ந்தெடுக்கவும்',videoLangDesc:'இயக்குவதற்கு முன் அல்லது இயங்கும்போது மொழியை மாற்றலாம். வீடியோ அந்த மொழிப் பதிப்புக்கு மாறும், விவரணையும் வசனங்களும் அதே மொழியில் வரும்.',nowLang:'இப்போது: தமிழ் பதிப்பு',chips:['🪨 கற்காலத்தில் தொடங்கவும்','📷 கேமராவைத் திறக்கவும்','▶️ வரலாற்றை இயக்கவும்','⏭️ அடுத்த காட்சிப் பொருள்','❓ AR எப்படி வேலை செய்கிறது?','🏛️ இந்தக் காட்சி பற்றிச் சொல்லுங்கள்'],cmds:['கற்காலக் காட்சியில் இருந்து தொடங்கவும்','கேமராவைத் திறக்கவும்','வரலாற்று வீடியோவை இயக்கவும்','அடுத்த காட்சிப் பொருளுக்குச் செல்லவும்','AR எப்படி வேலை செய்கிறது?','இந்தக் காட்சிப் பொருள் பற்றிச் சொல்லுங்கள்']}
+  };
+  function tL(){ return L[appLang]; }
+  function setLog(m){ $('logBox').innerHTML=m; }
+  function refreshInfo(){
+    var name=$('exhibitName').value.trim(), hist=$('exhibitHistory').value.trim();
+    var ex=currentKey?EXHIBITS[currentKey]:null;
+    if(name && currentKey==='custom') $('infoTitle').textContent=name; else if(ex) $('infoTitle').textContent=exTitle(ex);
+    if(hist && currentKey==='custom') $('infoHistory').textContent=hist; else if(ex) $('infoHistory').textContent=exHistory(ex);
+    if(ex) $('infoGallery').textContent=ex.gallery;
+    $('pillExhibit').textContent=(currentKey==='custom'&&name)?name:(ex?exTitle(ex):'—');
+    $('dotExhibit').className='dot'+(currentKey||name?' on':'');
+    updateCaption();
+  }
+  function updateVLangStatus(){
+    document.querySelectorAll('[data-vstat]').forEach(function(el){ var k=el.getAttribute('data-vstat'); var has=!!videoByLang[k]; el.classList.toggle('on',has); el.textContent=LANGNAME[k]+(has?' ✓ ready':' —'); });
+    var n=$('nowLangStat'); if(n) n.textContent=tL().nowLang;
+    var tag=$('arTag'); if(tag) tag.textContent='🎬 HISTORY • '+LANGNAME[appLang];
+  }
+  var captionTimer=null;
+  function shortCaption(text){
+    if(!text) return '';
+    var t=String(text).trim();
+    var cut=t.search(/[.!?।]\s/);
+    if(cut>20) t=t.slice(0,cut+1);
+    if(t.length>140) t=t.slice(0,137).trim()+'…';
+    return t;
+  }
+  function showCaptionBriefly(){
+    var cap=$('arCaption'); if(!cap) return;
+    cap.style.display='block'; cap.classList.remove('fade');
+    if(captionTimer) clearTimeout(captionTimer);
+    captionTimer=setTimeout(function(){ cap.classList.add('fade'); },6000);
+  }
+  function updateCaption(){
+    var cap=$('arCaption'); if(!cap) return; var ex=currentKey?EXHIBITS[currentKey]:null;
+    if(ex){ cap.textContent=shortCaption(exHistory(ex)); if(detected) showCaptionBriefly(); }
+  }
+  function syncPlayBtn(){
+    var pb=$('arPlayBtn'); if(!pb) return;
+    pb.classList.toggle('show', !!detected && arVideo.paused);
+    var bp=$('btnPause'); if(bp && detected) bp.textContent=arVideo.paused?'▶️ Video එක Play කරන්න':'⏸️ Video එක නවත්තන්න';
+  }
+  function playARVideo(){
+    var p=null; try{ p=arVideo.play(); }catch(e){}
+    if(p&&p.catch){ p.catch(function(){ try{ arVideo.muted=true; }catch(e2){} var p2=null; try{ p2=arVideo.play(); }catch(e3){} if(p2&&p2.catch) p2.catch(function(){ syncPlayBtn(); }); syncPlayBtn(); }); }
+  }
+  arVideo.addEventListener('play',syncPlayBtn);
+  arVideo.addEventListener('pause',syncPlayBtn);
+  arVideo.addEventListener('canplay',syncPlayBtn);
+  var arPlayBtnEl=$('arPlayBtn'); if(arPlayBtnEl) arPlayBtnEl.addEventListener('click',function(e){ e.stopPropagation(); playARVideo(); });
+  function setVideoSource(keepTime){
+    var src=videoByLang[appLang]; if(!src) return; videoURL=src;
+    var ct=arVideo.currentTime||0;
+    if(arVideo.getAttribute('src')!==src){ arVideo.src=src; $('videoPreview').src=src; try{ arVideo.load(); }catch(e){} }
+    if(keepTime){ try{ arVideo.currentTime=ct; }catch(e){} if(detected) playARVideo(); }
+    updateVLangStatus(); updatePills();
+  }
+  function loadReady(){
+    var ex=currentKey?EXHIBITS[currentKey]:null; if(!ex) return;
+    if(ex.photo && !userPhoto){ photoURL=ex.photo; $('photoPreview').src=ex.photo; $('demoPhoto').src=ex.photo; $('photoName').textContent='Photo — '+exTitle(ex); $('photoPreviewWrap').classList.add('show'); }
+    ['si','en','ta'].forEach(function(k){ if(!userVideoByLang[k]) videoByLang[k]=ex.video||null; });
+    videoURL=videoByLang[appLang];
+    if(videoURL){ $('videoPreview').src=videoURL; arVideo.src=videoURL; if(ex.photo) arVideo.poster=ex.photo; try{ arVideo.load(); }catch(e){} $('videoName').textContent='History video (10s) — '+LANGNAME[appLang]; $('videoPreviewWrap').classList.add('show'); }
+    updateVLangStatus(); updatePills();
+  }
+  document.querySelectorAll('.exhibit').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      document.querySelectorAll('.exhibit').forEach(function(b){b.classList.remove('sel')});
+      btn.classList.add('sel'); currentKey=btn.getAttribute('data-key');
+      var ex=EXHIBITS[currentKey];
+      refreshInfo(); loadReady();
+      if(ex.photo) setLog('🏛️ <b>'+ex.title+'</b> — ආදර්ශ photo එකයි history video එකයි ලෑස්තියි! කෙලින්ම Camera එක open කරලා (හෝ Preview බලලා) <b>History Play</b> කරන්න. ඔයාගේම photo/video එකක් දැම්මොත් ඒක වෙනුවට ඒක පාවිච්චි වෙනවා.');
+      else setLog('🏛️ <b>'+ex.title+'</b> තෝරාගත්තා. නම සහ ඉතිහාසය ලියලා, ඔයාගේ <b>photo</b> එකයි <b>history video</b> එකයි දාන්න (Step 2 සහ 3).');
+    });
+  });
+  $('exhibitName').addEventListener('input',refreshInfo);
+  $('exhibitHistory').addEventListener('input',refreshInfo);
+  document.querySelectorAll('[data-select]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var k=b.getAttribute('data-select');
+      var btn=document.querySelector('.exhibit[data-key="'+k+'"]');
+      if(btn) btn.click();
+      var pv=$('btnPreview'); if(pv) pv.click();
+      var st=$('stage'); if(st) st.scrollIntoView({behavior:'smooth',block:'center'});
+      setLog('🖼️ <b>'+ (EXHIBITS[k]?exTitle(EXHIBITS[k]):k) +'</b> — සියලුම Photos කොටසෙන් තෝරාගත්තා. දැන් <b>History Play</b> ඔබලා video එක photo එක උඩින් බලන්න.');
+    });
+  });
+
+  function updatePills(){
+    $('dotPhoto').className='dot'+(photoURL?' on':''); $('pillPhoto').textContent=photoURL?'ලෑස්තියි ✓':'තෝරලා නෑ';
+    $('dotVideo').className='dot'+(videoURL?' on':''); $('pillVideo').textContent=videoURL?'ලෑස්තියි ✓':'තෝරලා නෑ';
+    $('dotCam').className='dot'+(stream?' on':''); $('pillCam').textContent=stream?'On':'Off';
+    $('btnDetect').disabled=!(photoURL&&videoURL);
+    refreshInfo();
+  }
+  function handlePhoto(f){ if(!f) return; if(userPhoto&&photoURL) URL.revokeObjectURL(photoURL); userPhoto=true; photoURL=URL.createObjectURL(f); $('photoPreview').src=photoURL; $('demoPhoto').src=photoURL; $('photoName').textContent=f.name; $('photoPreviewWrap').classList.add('show'); updatePills(); if(videoURL) setLog('✅ Photo එක ලෑස්තියි! දැන් Camera එක open කරලා <b>History Play</b> කරන්න.'); }
+  function handleVideo(f){ if(!f) return; var k=appLang; if(userVideoByLang[k]&&videoByLang[k]) URL.revokeObjectURL(videoByLang[k]); userVideoByLang[k]=true; userVideo=true; videoByLang[k]=URL.createObjectURL(f); videoURL=videoByLang[k]; $('videoPreview').src=videoURL; arVideo.src=videoURL; $('videoName').textContent=f.name+' — '+LANGNAME[k]+' version'; $('videoPreviewWrap').classList.add('show'); updateVLangStatus(); updatePills(); if(photoURL) setLog('✅ <b>'+LANGNAME[k]+'</b> history video එක ලෑස්තියි! අනිත් භාෂා version එක දාන්න නම් භාෂාව මාරු කරලා ආයෙත් video එකක් දාන්න. නැත්නම් Camera / Preview වලින් <b>AR Play</b> කරන්න.'); }
+  photoInput.addEventListener('change',function(){handlePhoto(this.files[0])});
+  videoInput.addEventListener('change',function(){handleVideo(this.files[0])});
+  $('removePhoto').addEventListener('click',function(e){e.preventDefault(); userPhoto=false; photoURL=null; $('photoPreviewWrap').classList.remove('show'); photoInput.value=''; hideAR(); loadReady(); updatePills();});
+  $('removeVideo').addEventListener('click',function(e){e.preventDefault(); userVideoByLang[appLang]=false; userVideo=false; videoByLang[appLang]=null; videoURL=null; $('videoPreviewWrap').classList.remove('show'); videoInput.value=''; arVideo.removeAttribute('src'); hideAR(); loadReady(); updatePills();});
+  [['dropPhoto',handlePhoto],['dropVideo',handleVideo]].forEach(function(pair){ var el=$(pair[0]); el.addEventListener('dragover',function(e){e.preventDefault(); el.classList.add('drag')}); el.addEventListener('dragleave',function(){el.classList.remove('drag')}); el.addEventListener('drop',function(e){e.preventDefault(); el.classList.remove('drag'); if(e.dataTransfer.files[0]) pair[1](e.dataTransfer.files[0]);}); });
+
+  function setStatus(t){ $('statusChip').textContent='● '+t; }
+  async function startCamera(){
+    if(stream){ stopCamera(); return; }
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ setLog('⚠️ මේ browser එකේ camera එක open කරන්න බෑ. අලුත් Chrome / Safari එකක් try කරන්න, නැත්නම් Preview mode එක පාවිච්චි කරන්න.'); return; }
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});
+      camFeed.srcObject=stream; camFeed.style.display='block'; previewMode=false; $('demoPhoto').style.display='none';
+      $('stageEmpty').style.display='none'; $('viewfinder').classList.add('on');
+      $('btnCamera').textContent='⏹️ Camera එක නවත්තන්න'; $('btnFlip').style.display='';
+      setStatus('CAMERA ON — POINT AT A PHOTO'); setLog('📷 Camera එක on! කෞතුකාගාරයේ ප්‍රදර්ශන photo එක රන් පාට frame එක ඇතුළට ගන්න — photo එක සම්පූර්ණයෙන්ම පේන්න තියලා <b>History Play</b> ඔබන්න.');
+      updatePills();
+    }catch(err){ setLog('⚠️ Camera permission ලැබුණේ නෑ. Browser එකේ camera එක allow කරන්න, නැත්නම් පහළ <b>Preview</b> එකෙන් camera නැතුව බලන්න.'); }
+  }
+  function stopCamera(){ if(stream){ stream.getTracks().forEach(function(t){t.stop()}); stream=null; } camFeed.style.display='none'; $('viewfinder').classList.remove('on'); $('btnCamera').textContent='📷 Camera එක Open කරන්න'; $('btnFlip').style.display='none'; if(!previewMode) $('stageEmpty').style.display='flex'; setStatus('VISITOR MODE — READY'); updatePills(); }
+  $('btnCamera').addEventListener('click',startCamera);
+  $('btnFlip').addEventListener('click',function(){ facing=(facing==='environment')?'user':'environment'; if(stream){ var old=stream; stream=null; old.getTracks().forEach(function(t){t.stop()}); startCamera(); } });
+
+  function hideAR(){ detected=false; arOverlay.classList.remove('show'); $('arChip').style.display='none'; $('btnPause').style.display='none'; var pb=$('arPlayBtn'); if(pb) pb.classList.remove('show'); var c=$('arCaption'); if(c) c.style.display='none'; if(captionTimer){ clearTimeout(captionTimer); captionTimer=null; } try{arVideo.pause()}catch(e){} if(window.speechSynthesis) speechSynthesis.cancel(); }
+  function showAR(){
+    setVideoSource(false);
+    detected=true; arOverlay.classList.add('show'); $('arChip').style.display=''; $('btnPause').style.display=''; $('btnPause').textContent='⏸️ Video එක නවත්තන්න';
+    var ex0=currentKey?EXHIBITS[currentKey]:null; if(ex0&&ex0.photo) arVideo.poster=ex0.photo;
+    updateCaption();
+    try{ arVideo.currentTime=0; }catch(e){}
+    playARVideo(); syncPlayBtn();
+    setStatus('PHOTO RECOGNISED ✓ • '+LANGNAME[appLang].toUpperCase());
+    var t=$('infoTitle').textContent;
+    setLog('🎉 <b>Photo එක අඳුනාගත්තා — '+t+'</b><br>History video එක <b>'+LANGNAME[appLang]+'</b> version එකෙන් play වෙනවා — කතාව සහ උපසිරැසි ඒ භාෂාවෙන්. Video එක යට කළු පටියේ තියෙන ලොකු සිංහල / English / தமிழ் buttons ඔබලා Play වෙන අතරෙදිත් භාෂාව මාරු කරන්න පුළුවන්. Video එක පේන්නේ නැත්නම් මැද තියෙන ලොකු ▶ button එක ඔබන්න.');
+    if(navigator.vibrate) navigator.vibrate(80);
+    narrateCurrent();
+    $('infoCard').scrollIntoView({behavior:'smooth',block:'nearest'}); var kd=$('kidDetail'); if(kd&&document.body.classList.contains('visitor-mode')) setTimeout(function(){kd.scrollIntoView({behavior:'smooth',block:'nearest'})},700);
+  }
+  $('btnDetect').addEventListener('click',function(){
+    if(!photoURL||!videoURL) return;
+    if(!stream&&!previewMode){ setLog('📷 මුලින්ම Camera එක open කරන්න — නැත්නම් Preview mode එක on කරන්න. ඊට පස්සේ ආයෙත් History Play ඔබන්න.'); return; }
+    hideAR(); stage.classList.add('scanning'); $('viewfinder').classList.add('on'); $('progressWrap').classList.add('show'); setStatus('SCANNING PHOTO…');
+    setLog('🔍 Photo එක හොයනවා… camera එක සෙලවෙන්නේ නැතුව photo එක දිහාම අල්ලගෙන ඉන්න.');
+    var pct=0, bar=$('progressBar');
+    var iv=setInterval(function(){ pct+=Math.random()*16+8; if(pct>=100){ pct=100; clearInterval(iv); setTimeout(function(){ stage.classList.remove('scanning'); $('progressWrap').classList.remove('show'); bar.style.width='0%'; showAR(); },250); } bar.style.width=pct+'%'; },110);
+  });
+  $('btnPreview').addEventListener('click',function(){
+    if(!photoURL){ setLog('⚠️ Preview බලන්න මුලින්ම ප්‍රදර්ශනයේ photo එක දාන්න (Step 2).'); return; }
+    previewMode=true; if(stream) stopCamera(); previewMode=true;
+    camFeed.style.display='none'; $('demoPhoto').style.display='block'; $('stageEmpty').style.display='none'; $('viewfinder').classList.add('on');
+    setStatus('PREVIEW MODE'); setLog('👁️ <b>Preview mode:</b> මේ තියෙන්නේ ඔයා දාපු ප්‍රදර්ශන photo එක. History video එකත් දාලා නම් <b>History Play</b> ඔබපු ගමන් video එක මේ photo එක උඩින් play වෙනවා.');
+    updatePills();
+  });
+  $('btnPause').addEventListener('click',function(){ if(arVideo.paused){ playARVideo(); } else { arVideo.pause(); } syncPlayBtn(); });
+  $('btnFull').addEventListener('click',function(){ var el=$('stage'); if(el.requestFullscreen) el.requestFullscreen().catch(function(){}); else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen(); });
+  $('sizeRange').addEventListener('input',function(){ arOverlay.style.width=this.value+'%'; $('sizeVal').textContent=this.value+'%'; });
+
+  var dragging=false,dx=0,dy=0;
+  arOverlay.addEventListener('pointerdown',function(e){ if(e.target.closest('button')||e.target.closest('.ar-lang-btns')||e.target===arVideo) return; dragging=true; if(detected) showCaptionBriefly(); var r=arOverlay.getBoundingClientRect(); dx=e.clientX-(r.left+r.width/2); dy=e.clientY-(r.top+r.height/2); try{ arOverlay.setPointerCapture(e.pointerId); }catch(err){} });
+  arOverlay.addEventListener('pointermove',function(e){ if(!dragging) return; var sr=stage.getBoundingClientRect(); var x=((e.clientX-dx-sr.left)/sr.width)*100, y=((e.clientY-dy-sr.top)/sr.height)*100; x=Math.max(18,Math.min(82,x)); y=Math.max(16,Math.min(84,y)); arOverlay.style.left=x+'%'; arOverlay.style.top=y+'%'; });
+  ['pointerup','pointercancel'].forEach(function(ev){ arOverlay.addEventListener(ev,function(){dragging=false}) });
+  stage.addEventListener('mousemove',function(e){ if(!detected) return; var r=stage.getBoundingClientRect(); var rx=((e.clientY-r.top)/r.height-.5)*-7, ry=((e.clientX-r.left)/r.width-.5)*9; $('arFrame').style.transform='perspective(700px) rotateX('+rx+'deg) rotateY('+ry+'deg)'; });
+  stage.addEventListener('mouseleave',function(){ $('arFrame').style.transform=''; });
+  /* ===== TRILINGUAL + AI GUIDE BOT ===== */
+  var botSpeak=true, botAutoPlay=false, ORDER=['stoneage','anuradhapura','polonnaruwa','transitional','kandy','stone','tholuwila','arts','coins','arms','banners'];
+  function speakText(text,lang){
+    if(!botSpeak || !('speechSynthesis' in window) || !text) return;
+    try{ speechSynthesis.cancel(); var u=new SpeechSynthesisUtterance(text); u.lang=SPEECHLANG[lang||appLang]; u.rate=0.96;
+      var vs=speechSynthesis.getVoices(); var pref=(lang||appLang); var v=vs.find(function(x){return x.lang && x.lang.toLowerCase().indexOf(pref)===0}); if(v) u.voice=v;
+      speechSynthesis.speak(u); }catch(e){}
+  }
+  function narrateCurrent(){ var ex=currentKey?EXHIBITS[currentKey]:null; if(!ex) return; speakText(exTitle(ex)+'. '+exHistory(ex), appLang); }
+  window.narrateCurrent=narrateCurrent;
+  function applyLanguage(lang,opts){
+    opts=opts||{}; appLang=lang;
+    document.querySelectorAll('[data-blang]').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-blang')===lang)});
+    document.querySelectorAll('[data-vlang]').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-vlang')===lang)});
+    var d=tL();
+    $('botTitle').textContent=d.botTitle; $('botDesc').textContent=d.botDesc; $('botStatusText').textContent=d.status;
+    $('botInput').placeholder=d.placeholder; $('botSend').textContent=d.send; $('botTyping').textContent=d.thinking;
+    $('botSpeakToggle').textContent=botSpeak?d.speakOn:d.speakOff; $('botSpeakToggle').classList.toggle('on',botSpeak);
+    $('botAutoPlayToggle').textContent=botAutoPlay?d.autoOn:d.autoOff; $('botAutoPlayToggle').classList.toggle('on',botAutoPlay);
+    $('botClear').textContent=d.clear;
+    $('videoLangTitle').textContent=d.videoLangTitle; $('videoLangDesc').textContent=d.videoLangDesc;
+    var chips=document.querySelectorAll('#botQuick .qchip'); chips.forEach(function(c,i){ if(d.chips[i]) c.textContent=d.chips[i]; if(d.cmds[i]) c.setAttribute('data-cmd',d.cmds[i]); });
+    setVideoSource(true); refreshInfo(); updateVLangStatus();
+    if(detected){ updateCaption(); if(!opts.silent) narrateCurrent(); }
+  }
+  document.querySelectorAll('[data-blang],[data-vlang]').forEach(function(b){
+    b.addEventListener('click',function(){ var l=b.getAttribute('data-blang')||b.getAttribute('data-vlang'); applyLanguage(l); });
+  });
+  /* Bot chat */
+  var botChat=$('botChat');
+  function addMsg(who,text){
+    var div=document.createElement('div'); div.className='msg '+(who==='user'?'user':'bot');
+    var s=document.createElement('small'); s.textContent=who==='user'?'YOU • ඔබ':'AI GUIDE BOT'; div.appendChild(s);
+    div.appendChild(document.createTextNode(text)); botChat.appendChild(div); botChat.scrollTop=botChat.scrollHeight;
+  }
+  function botSay(text,speak){ addMsg('bot',text); if(speak!==false) speakText(text,appLang); }
+  function selectExhibit(key){ var btn=document.querySelector('[data-key="'+key+'"]'); if(btn) btn.click(); }
+  function handleBot(raw){
+    var text=(raw||'').trim(); if(!text) return; addMsg('user',text);
+    $('botTyping').classList.add('show');
+    setTimeout(function(){ $('botTyping').classList.remove('show'); respond(text); },450);
+  }
+  function respond(text){
+    var low=text.toLowerCase();
+    // language switch commands in any language
+    if(/தமிழ்|tamil/.test(text) && !/english|සිංහල/.test(low)){ applyLanguage('ta',{silent:true}); botSay(L.ta.langChanged); return; }
+    if(/english|ஆங்கிலம்|ඉංග්‍රීසි/.test(low)){ applyLanguage('en',{silent:true}); botSay(L.en.langChanged); return; }
+    if(/සිංහල|sinhala|சிங்களம்/.test(text)){ applyLanguage('si',{silent:true}); botSay(L.si.langChanged); return; }
+    var d=tL();
+    var KW=[['stoneage',/stone age|prehistor|ගල් යුග|கற்கால/],['anuradhapura',/anuradhapura|අනුරාධපුර|அனுராதபுர/],['polonnaruwa',/polonnaruwa|පොළොන්නරු|பொலன்னறுவ/],['transitional',/transitional|සංක්‍රාන්ති|manuscript|පුස්කොළ|கையெழுத்து/],['kandy',/kandy|මහනුවර|கண்டி/],['stone',/stone antiqu|moonstone|සඳකඩ|ගල් පුරා|நிலவுக்கல்/],['tholuwila',/tholuwila|තොලුවිල|தொலுவில|buddha|බුදු|புத்தர்/],['arts',/arts|craft|mask|වෙස්|කලා|கலை/],['coins',/coin|කාසි|මුදල්|நாணய/],['arms',/arms|weapon|ආයුධ|ஆயுத/],['banners',/banner|standard|ධජ|பதாகை|கொடி/]];
+    for(var ki=0;ki<KW.length;ki++){ if(KW[ki][1].test(low)||KW[ki][1].test(text)){ selectExhibit(KW[ki][0]); var exx=EXHIBITS[KW[ki][0]]; if(exx){ botSay(d.aboutPrefix+' '+exTitle(exx)+'\n'+exHistory(exx)); if(botAutoPlay) triggerPlay(); } return; } }
+    if(/camera|කැමරා|කැමරාව|கேமரா/.test(low)){ botSay(d.camOpen,false); if(!stream) $('btnCamera').click(); return; }
+    if(/preview|முன்னோட்டம்/.test(low)){ $('btnPreview').click(); botSay(d.playMsg+LANGNAME[appLang]); return; }
+    if(/play|history|ඉතිහාස|වීඩියෝ|video|வரலாற|வீடியோ|இயக்க/.test(low)){ botSay(d.playMsg+LANGNAME[appLang]+'.',false); triggerPlay(); return; }
+    if(/next|ඊළඟ|ඊලඟ|அடுத்த/.test(low)){ var idx=ORDER.indexOf(currentKey); var nxt=ORDER[(idx+1)%ORDER.length]; selectExhibit(nxt); var en2=EXHIBITS[nxt]; botSay(d.nextMsg+' '+exTitle(en2)+'\n'+exHistory(en2)); if(botAutoPlay) triggerPlay(); return; }
+    if(/how|කොහොමද|எப்படி|ar/.test(low)){ botSay(d.how); return; }
+    if(/about|ගැන|பற்றி|tell/.test(low)){ var cur=currentKey?EXHIBITS[currentKey]:null; if(cur) botSay(d.aboutPrefix+' '+exTitle(cur)+'\n'+exHistory(cur)); else botSay(d.how); return; }
+    if(/hello|hi|ආයුබෝවන්|வணக்கம்|hey/.test(low)){ botSay(d.greet); return; }
+    botSay(d.unknown);
+  }
+  function triggerPlay(){ if(!previewMode && !stream) $('btnPreview').click(); setTimeout(function(){ if(!$('btnDetect').disabled) $('btnDetect').click(); },350); }
+  $('botForm').addEventListener('submit',function(e){ e.preventDefault(); var v=$('botInput').value; $('botInput').value=''; handleBot(v); });
+  document.querySelectorAll('#botQuick .qchip').forEach(function(c){ c.addEventListener('click',function(){ handleBot(c.getAttribute('data-cmd')); }); });
+  $('botSpeakToggle').addEventListener('click',function(){ botSpeak=!botSpeak; if(!botSpeak && window.speechSynthesis) speechSynthesis.cancel(); applyLanguage(appLang,{silent:true}); });
+  $('botAutoPlayToggle').addEventListener('click',function(){ botAutoPlay=!botAutoPlay; applyLanguage(appLang,{silent:true}); });
+  $('botClear').addEventListener('click',function(){ botChat.innerHTML=''; botSay(tL().greet,false); });
+  $('botMic').addEventListener('click',function(){
+    var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR){ botSay(tL().unknown,false); return; }
+    var r=new SR(); r.lang=SPEECHLANG[appLang]; r.interimResults=false;
+    r.onresult=function(ev){ handleBot(ev.results[0][0].transcript); };
+    try{ r.start(); this.textContent='🎤 …'; setTimeout(function(){$('botMic').textContent='🎤 Voice'},4000); }catch(e){}
+  });
+
+  /* ===== SIMPLE VISITOR MODE / KID DETAILS / QUICK PLAY ===== */
+  var KID={"stoneage": {"desc": "බොහෝ කාලෙකට කලින් ලංකාවේ හිටපු මිනිස්සු ගලෙන් හදපු මෙවලම්. මේවා තියෙන්නේ කොළඹ කෞතුකාගාරයේ Gallery 1 එකේ.", "items": ["ගල් සහ ඇට වලින් හදපු මෙවලම්", "මැටි රූප සහ භාජන කැබලි", "පොම්පරිප්පුව උර්න් භූමදාන (මැටි කළවල භූමදානය)"], "fun": "💡 මේ මෙවලම් හමු වුණේ පාහියන්ලෙන, බටදොඹලෙන, බෙලිලෙන වගේ ගුහාවලින්!"}, "anuradhapura": {"desc": "ලංකාවේ පළමු ලොකු රාජධානිය අනුරාධපුරයේ කාලේ හදපු දේවල් — ගල් සහ ලෝකඩ පිළිම, වැව් වැඩ, වෙළඳාම.", "items": ["ගල් සහ ලෝකඩ පිළිම", "ගොවිතැන සහ වැව් (වාරිමාර්ග) දේවල්", "අකුරු සහ භාෂාව ගැන සාක්ෂි"], "fun": "💡 අනුරාධපුර කාලේ මිනිස්සු ලොකු වැව් හදලා වතුර එකතු කළා!"}, "polonnaruwa": {"desc": "පොළොන්නරු යුගයේ ලස්සන ලෝකඩ පිළිම — නටරාජා විදියට ශිව දෙවියන් සහ පාර්වතී දේවිය.", "items": ["ශිව නටරාජා ලෝකඩ පිළිමය", "පාර්වතී දේවියගේ පිළිමය", "පොළොන්නරු යුගයේ කලා නිර්මාණ"], "fun": "💡 නටරාජා කියන්නේ නටන ශිව දෙවියන් — පිළිමයේ අත් කකුල් නටන ඉරියව්වෙන්!"}, "transitional": {"desc": "අනුරාධපුරයෙන් පස්සේ රාජධානි මාරු වුණු කාලේ දේවල් — පැරණි පුස්කොළ පොතක් සහ භාෂා 3කින් ලියපු ගල් පුවරුවක්!", "items": ["13 වෙනි සියවසේ පැරණිම පාලි පුස්කොළ පොත", "ගාල්ලේ ත්‍රිභාෂා ගල් පුවරුව (15 වෙනි සියවස)", "දඹදෙණිය, යාපහුව, කුරුණෑගල කාලේ දේවල්"], "fun": "💡 ත්‍රිභාෂා පුවරුවේ එකම කතාව භාෂා 3කින් ලියලා තියෙනවා — චීන, අරාබි (පර්සියානු) සහ දෙමළ!"}, "kandy": {"desc": "ලංකාවේ අන්තිම රාජධානිය මහනුවර රජ්ජුරුවන්ගේ සිංහාසනය, ඔටුන්න සහ ඇඳුම්!", "items": ["රාජකීය සිංහාසනය (Royal Seat)", "රාජකීය ඔටුන්න (Royal Crown)", "රජ්ජුරුවන්ගේ ජැකට්ටුව සහ ඔරලෝසු"], "fun": "💡 මහනුවර තමයි ලංකාවේ අන්තිම ස්වාධීන රාජධානිය!"}, "stone": {"desc": "අවුරුදු දහසක් පැරණි ගල් කැටයම් — සඳකඩපහණ, මුරගල් සහ දෙවිවරුන්ගේ පිළිම.", "items": ["සඳකඩපහණ සහ මුරගල්", "බෞද්ධ සහ හින්දු ගල් පිළිම", "ගල් පුවරු අක්ෂර (ශිලා ලේඛන)"], "fun": "💡 සඳකඩපහණ කියන්නේ දොරටුව ළඟ බිම තියෙන අඩ සඳ හැඩේ ගල් කැටයම!"}, "tholuwila": {"desc": "කෞතුකාගාරයට ඇතුළු වුණු ගමන් පේන ලොකුම, ලස්සනම බුදු පිළිමය — සමාධි ඉරියව්වෙන් වාඩි වෙලා ඉන්නවා.", "items": ["හුණුගල් (limestone) වලින් හදපු පිළිමය", "සමාධි ඉරියව්ව — ඇස් වහගෙන භාවනා කරනවා", "9 වෙනි සියවසේ නිර්මාණයක්, තොලුවිලින් හමු වුණා"], "fun": "💡 මේ පිළිමය අවුරුදු 1,200කට වඩා පැරණියි!"}, "arts": {"desc": "වර්ණවත් වෙස් මුහුණු, සාම්ප්‍රදායික ඇඳුම්, ලාකර් වැඩ සහ සංගීත භාණ්ඩ — උඩ මහලේ!", "items": ["ආචාර සහ යක්ෂ වෙස් මුහුණු", "සාම්ප්‍රදායික ඇඳුම් පැළඳුම්", "ලාකර් වැඩ සහ සංගීත භාණ්ඩ"], "fun": "💡 වෙස් මුහුණු පාවිච්චි කරන්නේ නර්තන සහ ආචාර උත්සවවලට!"}, "coins": {"desc": "අවුරුදු සිය ගණනක් පැරණි රන්, රිදී සහ තඹ කාසි — රජ්ජුරුවන්ගේ කාලේ සල්ලි!", "items": ["පැරණි රන් සහ රිදී කාසි", "තඹ කාසි එකතුව", "යුග අනුව වෙනස් වුණු මුදල්"], "fun": "💡 කාසිවල රජ්ජුරුවන්ගේ රූප සහ සලකුණු ගහලා තියෙනවා — ඒවායින් ඉතිහාසය කියවන්න පුළුවන්!"}, "arms": {"desc": "උඩරට යුගයේ අලංකාරව හදපු ආයුධ — කඩු සහ රාජකීය ආයුධ එකතුව. (Sample photo එකක් — ඇත්ත photo එක Staff දාන්න.)", "items": ["අලංකාර උඩරට ආයුධ", "කඩු සහ රාජකීය ආයුධ", "යුග අනුව ආයුධ වෙනස් වුණු හැටි"], "fun": "💡 සමහර ආයුධවල රන් සහ රිදී අලංකාර වැඩ තියෙනවා!"}, "banners": {"desc": "රජ්ජුරුවන්ගේ රාජකීය ධජ සහ පතාක — උඩ මහලේ. (Sample photo එකක් — ඇත්ත photo එක Staff දාන්න.)", "items": ["රාජකීය ධජ (standards)", "උත්සව පතාක (banners)", "ධජවල සලකුණු සහ වර්ණ"], "fun": "💡 හැම ධජයකම තියෙන සලකුණෙන් ඒක කාගෙද කියලා අඳුනගන්න පුළුවන්!"}};
+  function updateKid(k){
+    if(!k||!KID[k]) return;
+    var ex=EXHIBITS[k]; if(!ex) return;
+    document.querySelectorAll('[data-kid]').forEach(function(c){c.classList.toggle('sel',c.getAttribute('data-kid')===k)});
+    $('kidTitle').textContent=exTitle(ex);
+    $('kidDesc').textContent=(appLang==='si')?KID[k].desc:exHistory(ex);
+    var ul=$('kidList'); ul.innerHTML='';
+    if(appLang==='si'){ KID[k].items.forEach(function(it){ var li=document.createElement('li'); li.textContent=it; ul.appendChild(li); }); }
+    $('kidFun').textContent=(appLang==='si')?KID[k].fun:'';
+    $('kidFun').style.display=(appLang==='si')?'':'none';
+  }
+  document.querySelectorAll('[data-kid]').forEach(function(c){
+    c.addEventListener('click',function(){
+      var k=c.getAttribute('data-kid'); selectExhibit(k); updateKid(k);
+      $('stage').scrollIntoView({behavior:'smooth',block:'center'});
+      setLog('👍 <b>'+exTitle(EXHIBITS[k])+'</b> තෝරාගත්තා! දැන් යට කොළ button එක ඔබන්න — camera එක on වෙලා, scan වෙලා, video එක play වෙනවා.');
+    });
+  });
+  document.querySelectorAll('.exhibit').forEach(function(b){ b.addEventListener('click',function(){ updateKid(b.getAttribute('data-key')); }); });
+  document.querySelectorAll('[data-vlang],[data-blang]').forEach(function(b){ b.addEventListener('click',function(){ setTimeout(function(){ updateKid(currentKey); },60); }); });
+  function setMode(m){
+    document.body.classList.toggle('visitor-mode',m==='visitor');
+    document.body.classList.toggle('staff-mode',m==='staff');
+    $('modeVisitor').classList.toggle('active',m==='visitor');
+    $('modeStaff').classList.toggle('active',m==='staff');
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  $('modeVisitor').addEventListener('click',function(){ setMode('visitor'); });
+  $('modeStaff').addEventListener('click',function(){
+    if(window.__staffUnlocked){ setMode('staff'); }
+    else if(window.__requestStaffLogin){ window.__requestStaffLogin(); }
+  });
+  $('btnQuick').addEventListener('click',function(){
+    if(detected){ $('btnDetect').click(); return; }
+    if(stream){ if(!$('btnDetect').disabled) $('btnDetect').click(); return; }
+    setLog('📷 Camera එක on කරනවා… photo එක frame එක ඇතුළට ගන්න — scan වෙලා video එක ඉබේම play වෙනවා!');
+    var pr; try{ pr=startCamera(); }catch(e){ pr=null; }
+    Promise.resolve(pr).then(function(){ setTimeout(function(){
+      if(stream){ if(!$('btnDetect').disabled) $('btnDetect').click(); }
+      else { $('btnPreview').click(); setTimeout(function(){ if(!$('btnDetect').disabled) $('btnDetect').click(); },350); }
+    },1000); });
+  });
+  updateKid('stoneage');
+  if(window.speechSynthesis) speechSynthesis.getVoices();
+  updatePills(); updateVLangStatus();
+  var first=document.querySelector('[data-key="stoneage"]'); if(first) first.click();
+  applyLanguage('si',{silent:true});
+  botSay(L.si.greet,false);
+})();
+</script>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var scrollEl=$('appScroll');
+
+  /* Splash — app-style launch screen */
+  function hideSplash(){ var s=$('splash'); if(!s||s.classList.contains('done')) return; s.classList.add('done'); setTimeout(function(){ if(s.parentNode) s.parentNode.removeChild(s); },650); }
+  window.addEventListener('load',function(){ setTimeout(hideSplash,850); });
+  setTimeout(hideSplash,3200);
+  var sp=$('splash'); if(sp) sp.addEventListener('click',hideSplash);
+
+  /* App screens — bottom tab bar switches views like a native app */
+  var SCREENS={
+    home:[document.querySelector('.museum-band'),$('installCard'),$('githubCard'),$('kidPicker'),$('allGallery')],
+    scan:[document.querySelector('.layout')],
+    guide:[$('aiBot')],
+    info:[document.querySelector('.how')]
+  };
+  var currentScreen='home';
+  function setScreen(name){
+    currentScreen=name;
+    document.body.setAttribute('data-screen',name);
+    Object.keys(SCREENS).forEach(function(k){
+      SCREENS[k].forEach(function(el){
+        if(!el) return;
+        if(el.id==='installCard'&&isStandalone()){ el.style.display='none'; return; }
+        el.style.display=(k===name)?'':'none';
+      });
+    });
+    document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.toggle('active',b.getAttribute('data-tab')===name); });
+    if(scrollEl) scrollEl.scrollTo({top:0,behavior:'smooth'});
+  }
+  window.__setScreen=setScreen;
+  document.querySelectorAll('.tab-btn').forEach(function(b){
+    b.addEventListener('click',function(){ setScreen(b.getAttribute('data-tab')); });
+  });
+  /* Picking a gallery/photo anywhere in the app jumps straight to the Scan screen */
+  document.querySelectorAll('[data-kid],[data-select]').forEach(function(el){
+    el.addEventListener('click',function(){ setTimeout(function(){ setScreen('scan'); },60); });
+  });
+  /* Visitor mode has no Guide/Info tabs — fall back to Home */
+  ['modeVisitor','modeStaff'].forEach(function(id){
+    var m=$(id); if(m) m.addEventListener('click',function(){
+      if(document.body.classList.contains('visitor-mode')&&(currentScreen==='guide'||currentScreen==='info')) setScreen('home');
+    });
+  });
+  setScreen('home');
+
+  /* Full screen */
+  function toggleFull(){
+    if(document.fullscreenElement){ document.exitFullscreen().catch(function(){}); return; }
+    var el=document.documentElement;
+    if(el.requestFullscreen) el.requestFullscreen().catch(function(){});
+    else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  }
+  var bf=$('btnAppFull'); if(bf) bf.addEventListener('click',toggleFull);
+  var bf2=$('btnFull2'); if(bf2) bf2.addEventListener('click',toggleFull);
+
+  /* Install — real PWA install prompt when the browser offers it,
+     plus numbered per-platform steps (Android / iPhone / Opera) so the
+     home-screen install works even where no automatic prompt appears. */
+  var deferredPrompt=window.__deferredInstall||null;
+  var statusEl=$('installStatus');
+  function isStandalone(){ return (window.matchMedia&&(window.matchMedia('(display-mode: standalone)').matches||window.matchMedia('(display-mode: fullscreen)').matches))||window.navigator.standalone===true; }
+  function setStatus(html){ if(statusEl) statusEl.innerHTML=html; }
+  var PLAT_STEPS={
+    android:[
+      'මේ link එක <b>Chrome</b> browser එකෙන් open කරන්න.',
+      'උඩ තියෙන <b>“App එක Install කරන්න”</b> button එක ඔබන්න. Install අහලා ආවොත් <b>Install</b> ඔබන්න.',
+      'Prompt එක ආවේ නැත්නම්: Chrome එකේ උඩ දකුණේ <b>⋮ menu</b> එක ඔබලා → <b>“Install app”</b> (නැත්නම් <b>“Add to Home screen”</b>) තෝරන්න → <b>Install / Add</b> ඔබන්න.',
+      'Home screen එකේ <b>Museum AR</b> icon එක එනවා — ඒක ඔබපු ගමන් app එක full-screen open වෙනවා.'
+    ],
+    ios:[
+      'මේ link එක <b>Safari</b> browser එකෙන් open කරන්න (වෙන browser එකකින් iPhone එකේ install කරන්න බෑ).',
+      'Safari එකේ යට මැද තියෙන <b>Share (⎋)</b> button එක ඔබන්න.',
+      'යටට scroll කරලා <b>“Add to Home Screen”</b> තෝරන්න.',
+      'උඩ දකුණේ <b>Add</b> ඔබන්න — home screen එකේ <b>Museum AR</b> icon එක එනවා, ඒකෙන් app එක full-screen open වෙනවා.'
+    ],
+    opera:[
+      'මේ link එක <b>Opera</b> browser එකෙන් open කරන්න.',
+      'Opera එකේ <b>⋮ / ••• menu</b> එක ඔබලා → <b>“Home screen”</b> / <b>“Add to Home screen”</b> තෝරන්න.',
+      '<b>Add</b> ඔබන්න — home screen එකේ <b>Museum AR</b> icon එක එනවා.',
+      'සටහන: <b>Opera Mini</b> එකේ install / camera වැඩ අඩුයි — පුළුවන් නම් <b>Chrome</b> එකෙන් මේ link එක open කරලා Android steps ටික කරන්න.'
+    ]
+  };
+  var stepsEl=$('installSteps');
+  function showPlat(p){
+    document.querySelectorAll('[data-plat]').forEach(function(b){ b.classList.toggle('active',b.getAttribute('data-plat')===p); });
+    if(stepsEl) stepsEl.innerHTML=(PLAT_STEPS[p]||[]).map(function(s){ return '<li>'+s+'</li>'; }).join('');
+  }
+  document.querySelectorAll('[data-plat]').forEach(function(b){ b.addEventListener('click',function(){ showPlat(b.getAttribute('data-plat')); }); });
+  (function(){
+    var ua=navigator.userAgent||'';
+    if(/iphone|ipad|ipod/i.test(ua)) showPlat('ios');
+    else if(/opera|opr\/|opios/i.test(ua)) showPlat('opera');
+    else showPlat('android');
+  })();
+  if(isStandalone()){
+    setStatus('✅ <b>App එක install වෙලා!</b> දැන් මේක home screen එකේ icon එකෙන්, full-screen app එකක් විදියටම open වෙනවා.');
+    var ic=$('installCard'); if(ic) ic.style.display='none';
+    document.body.classList.add('standalone');
+  }
+  window.addEventListener('beforeinstallprompt',function(e){
+    e.preventDefault(); deferredPrompt=e; window.__deferredInstall=e;
+    setStatus('✅ <b>Install කරන්න ලෑස්තියි!</b> “App එක Install කරන්න” button එක ඔබන්න — browser එක install අහනවා, <b>Install</b> ඔබපු ගමන් icon එක home screen එකට එකතු වෙනවා.');
+  });
+  if(deferredPrompt){
+    setStatus('✅ <b>Install කරන්න ලෑස්තියි!</b> “App එක Install කරන්න” button එක ඔබන්න — browser එක install අහනවා, <b>Install</b> ඔබපු ගමන් icon එක home screen එකට එකතු වෙනවා.');
+  }
+  window.addEventListener('appinstalled',function(){
+    deferredPrompt=null; window.__deferredInstall=null;
+    setStatus('🎉 <b>Install වුණා!</b> දැන් browser එක වහලා, home screen එකේ <b>Museum AR</b> icon එකෙන් app එක open කරන්න.');
+    var ic2=$('installCard'); if(ic2) setTimeout(function(){ ic2.style.display='none'; document.body.classList.add('standalone'); },2500);
+  });
+  function firePrompt(){
+    if(!deferredPrompt) return false;
+    var p=deferredPrompt; deferredPrompt=null; window.__deferredInstall=null;
+    try{ var showNativeInstall=p.prompt.bind(p); showNativeInstall(); }catch(e){ return false; }
+    if(p.userChoice) p.userChoice.then(function(c){
+      if(c&&c.outcome==='accepted') setStatus('🎉 Install වෙනවා… home screen එකේ Museum AR icon එක බලන්න.');
+      else setStatus('📱 Install එක cancel වුණා. ආයෙත් උත්සාහ කරන්න — නැත්නම් යට steps ටික browser menu එකෙන් කරන්න.');
+    }).catch(function(){});
+    return true;
+  }
+  function doInstall(){
+    if(isStandalone()||window.__appInstalled){ setStatus('✅ App එක දැනටමත් install වෙලා තියෙනවා — home screen එකෙන් open කරන්න.'); return; }
+    if(!deferredPrompt&&window.__deferredInstall) deferredPrompt=window.__deferredInstall;
+    if(firePrompt()) return;
+    /* The browser may offer the prompt a moment after the service worker
+       registration settles — wait briefly for it before falling back to
+       the manual menu steps. */
+    setStatus('⏳ <b>Install prompt එක ලෑස්ති වෙනවා…</b> මොහොතක් ඉන්න.');
+    var tries=0;
+    var waitTimer=setInterval(function(){
+      tries++;
+      if(!deferredPrompt&&window.__deferredInstall) deferredPrompt=window.__deferredInstall;
+      if(deferredPrompt){ clearInterval(waitTimer); firePrompt(); return; }
+      if(window.__appInstalled){ clearInterval(waitTimer); setStatus('✅ App එක දැනටමත් install වෙලා තියෙනවා — home screen එකෙන් open කරන්න.'); return; }
+      if(tries>=8){ clearInterval(waitTimer); showManualSteps(); }
+    },250);
+  }
+  function showManualSteps(){
+    var ua=navigator.userAgent||'';
+    if(/iphone|ipad|ipod/i.test(ua)){ showPlat('ios'); setStatus('🍎 <b>iPhone:</b> Safari එකේ <b>Share (⎋)</b> → <b>“Add to Home Screen”</b> → <b>Add</b> — යට steps ටික ඒ විදියටම කරන්න.'); }
+    else if(/opera mini/i.test(ua)){ showPlat('opera'); setStatus('🌐 <b>Opera Mini:</b> Opera Mini එකේ app install වෙන්නේ නෑ — මේ link එකම <b>Chrome</b> එකෙන් open කරලා, එතන Install button එක ඔබන්න. එතකොට ඇත්ත install prompt එක එනවා.'); }
+    else if(/opera|opr\//i.test(ua)){ showPlat('opera'); setStatus('🌐 <b>Opera:</b> menu එකෙන් <b>“Add to Home screen”</b> තෝරන්න — යට steps ටික බලන්න. Prompt එක එන්නේ නැත්නම් මේ link එක <b>Chrome</b> එකෙන් open කරලා Install button එක ඔබන්න.'); }
+    else { showPlat('android'); setStatus('📱 <b>Android:</b> browser එකේ <b>⋮ menu</b> එක → <b>“Install app”</b> / <b>“Add to Home screen”</b> — යට steps ටික ඒ විදියටම කරන්න. <b>Desktop:</b> address bar එකේ දකුණේ install (⬇️) icon එක ඔබන්න.'); }
+    var icEl=$('installCard'); if(icEl) icEl.scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  var bi=$('btnInstall'); if(bi) bi.addEventListener('click',doInstall);
+  var bi2=$('btnAppInstall'); if(bi2) bi2.addEventListener('click',doInstall);
+
+  /* GitHub hosting — load the root-ready sw.js (assets/github-sw.js) so
+     its exact code can be shown on the card and copied; the download
+     button on the card saves that same file under the name "sw.js". */
+  var swCodeText='';
+  var swPre=$('swCode'), swStatusEl=$('swStatus');
+  function setSwStatus(html){ if(swStatusEl) swStatusEl.innerHTML=html; }
+  fetch('assets/github-sw.js').then(function(r){ return r.ok?r.text():''; }).then(function(t){
+    if(t){ swCodeText=t; if(swPre) swPre.textContent=t; }
+    else if(swPre) swPre.textContent='Code එක load වුණේ නෑ — Download button එක ඔබන්න.';
+  }).catch(function(){ if(swPre) swPre.textContent='Code එක load වුණේ නෑ — Download button එක ඔබන්න.'; });
+  var zipDl=$('btnZipDownload');
+  if(zipDl) zipDl.addEventListener('click',function(){ setSwStatus('⬇️ <b>සම්පූර්ණ app එක (ZIP) download වෙනවා…</b> download වුණාම ඒක unzip කරලා, ඇතුළේ files ඔක්කොම GitHub repo එකට upload කරන්න — index.html එකයි sw.js එකයි root එකේ, assets folder එක ඒ විදියටම.'); });
+  var swDl=$('btnSwDownload');
+  if(swDl) swDl.addEventListener('click',function(){ setSwStatus('⬇️ <b>sw.js download වෙනවා…</b> save වුණු file එක GitHub repo එකේ <b>root</b> එකට (index.html එක ළඟට) upload කරන්න.'); });
+  var swCopy=$('btnSwCopy');
+  if(swCopy) swCopy.addEventListener('click',function(){
+    function done(){ setSwStatus('✅ <b>sw.js code එක copy වුණා!</b> GitHub repo එකේ root එකේ අලුත් file එකක් හදලා (නම: <b>sw.js</b>) paste කරන්න.'); }
+    function fallback(){
+      if(!swCodeText){ setSwStatus('📄 Code එක තවම load වෙනවා — යට තියෙන <b>“sw.js code එක බලන්න”</b> එක open කරලා code එක select කරලා copy කරන්න.'); return; }
+      var ta=document.createElement('textarea');
+      ta.value=swCodeText; ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); done(); }catch(e){ setSwStatus('📄 යට තියෙන <b>“sw.js code එක බලන්න”</b> එක open කරලා code එක select කරලා copy කරන්න.'); }
+      document.body.removeChild(ta);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText&&swCodeText) navigator.clipboard.writeText(swCodeText).then(done).catch(fallback);
+    else fallback();
+  });
+
+  /* Online / offline chip — bundled gallery photos & videos keep working offline */
+  function netUpdate(){
+    var chip=$('netChip'), txt=$('netChipText'); if(!chip) return;
+    var on=navigator.onLine;
+    chip.classList.toggle('off',!on);
+    if(txt) txt.textContent=on?'Online':'Offline';
+  }
+  window.addEventListener('online',netUpdate);
+  window.addEventListener('offline',netUpdate);
+  netUpdate();
+
+  /* Offline cache — the service worker itself is registered early in the
+     <head> (root scope first, so Chrome can offer the install prompt).
+     Here we only note when it is active, without overwriting an
+     "install ready" message. */
+  if(window.__swReady){
+    window.__swReady.then(function(reg){
+      if(reg&&reg.active&&!isStandalone()&&!deferredPrompt&&!window.__deferredInstall){
+        setStatus('✅ App එකේ photos සහ videos phone එකේ save වෙනවා — install කළාම connection නැතුවත් open වෙනවා. Install කරන්න උඩ button එක ඔබන්න.');
+      }
+    }).catch(function(){});
+  }
+
+  /* ===== STAFF LOGIN — Staff / Edit mode is locked =====
+     The login UI is here, but credentials are deliberately NOT checked
+     in this static page: any password embedded in client code would be
+     readable in the page source. Staff verification must happen
+     server-side in a server-backed build; until then Staff mode stays
+     locked and visitors keep the camera/video view only. */
+  window.__staffUnlocked=false;
+  var loginEl=$('staffLogin'), idInput=$('staffIdInput'), pwInput=$('staffPwInput'), errEl=$('staffLoginErr');
+  window.__requestStaffLogin=function(){
+    if(!loginEl) return;
+    loginEl.style.display='flex';
+    if(errEl) errEl.style.display='none';
+    if(idInput) idInput.value='';
+    if(pwInput) pwInput.value='';
+    setTimeout(function(){ try{ if(idInput) idInput.focus(); }catch(e){} },80);
+  };
+  function hideLogin(){ if(loginEl) loginEl.style.display='none'; }
+  function tryUnlock(){
+    /* No client-side credential check ships in this static build — see
+       the note above. Staff mode remains locked here. */
+    if(errEl){ errEl.textContent='🔒 Staff login එක මේ version එකේ තවම active නෑ — Staff mode එක locked. Visitors ලට camera / video view එක විතරයි.'; errEl.style.display='block'; }
+    if(pwInput) pwInput.value='';
+  }
+  var loginForm=$('staffLoginForm');
+  if(loginForm) loginForm.addEventListener('submit',function(e){ e.preventDefault(); tryUnlock(); });
+  var loginCancel=$('staffLoginCancel');
+  if(loginCancel) loginCancel.addEventListener('click',hideLogin);
+  if(loginEl) loginEl.addEventListener('click',function(e){ if(e.target===loginEl) hideLogin(); });
+  var lockBtn=$('btnLockStaff');
+  if(lockBtn) lockBtn.addEventListener('click',function(){
+    window.__staffUnlocked=false;
+    var mv=$('modeVisitor'); if(mv) mv.click();
+  });
+})();
+</script>
+</body>
+</html>
